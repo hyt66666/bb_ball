@@ -19,8 +19,8 @@ private let GREY = lin(0x6c635d), ASH = lin(0xa0958b), TAN = lin(0xb49c80), UMBE
 
 private struct Ball { let c, r: V3; init(_ c: V3, _ r: V3) { self.c = c; self.r = r }
     func at(_ p: V3) -> Float { let q = (p - c) / r, a = length(q), b = length(q / r); return b == 0 ? -r.min() : a * (a - 1) / b } }
-private struct Lump { let k: Float, parts: [Ball]; var dents: [Ball] = []   // dents 是从外面按进去的坑
-    func at(_ p: V3) -> Float { var a = parts[0].at(p); for i in 1..<parts.count { let b = parts[i].at(p), h = max(k - abs(a - b), 0) / k; a = min(a, b) - h * h * h * k / 6 }
+private struct Lump { let k: Float, parts: [Ball]; var dents: [Ball] = [], shape: ((V3) -> V3)?   // dents 是从外面按进去的坑，shape 是先把空间捏一下
+    func at(_ o: V3) -> Float { let p = shape?(o) ?? o; var a = parts[0].at(p); for i in 1..<parts.count { let b = parts[i].at(p), h = max(k - abs(a - b), 0) / k; a = min(a, b) - h * h * h * k / 6 }
         for d in dents { let b = d.at(p), k: Float = 0.16, h = max(k - abs(-a - b), 0) / k; a = -(min(-a, b) - h * h * h * k / 6) }
         return a }
     func grad(_ p: V3) -> V3 { let e: Float = 0.004, d = at(p); return unit(V3(at(p + V3(e, 0, 0)) - d, at(p + V3(0, e, 0)) - d, at(p + V3(0, 0, e)) - d)) }
@@ -30,9 +30,11 @@ private struct Lump { let k: Float, parts: [Ball]; var dents: [Ball] = []   // d
 
 private let HEAD = V3(-0.56, -0.10, 0.78), SMALL: Float = 0.71   // 头的圆心和缩小多少；头上的东西都相对它，按没缩小的算
 // 从鼻头到脑门，侧面看是一条往外鼓的弧，中间不能塌。嘴是圆墩墩两瓣，鼻头微微拱起来；两边腮帮子和下巴底下也往前鼓，把嘴围在中间
-private let head = Lump(k: 0.22, parts: [Ball(V3(0, 0.02, 0), V3(0.68, 0.68, 0.62)), Ball(V3(0, 0.34, 0.02), V3(0.54, 0.56, 0.52)), Ball(V3(-0.40, -0.14, 0.14), V3(0.41, 0.42, 0.42)), Ball(V3(0.40, -0.14, 0.14), V3(0.41, 0.42, 0.42)), Ball(V3(0, -0.42, 0.14), V3(0.48, 0.35, 0.46)), Ball(V3(0, -0.05, 0.36), V3(0.26, 0.68, 0.49)), Ball(V3(-0.092, -0.40, 0.54), V3(0.155, 0.170, 0.25)), Ball(V3(0.092, -0.40, 0.54), V3(0.155, 0.170, 0.25)), Ball(V3(0, -0.28, 0.55), V3(0.14, 0.13, 0.21)), Ball(V3(0, -0.47, 0.44), V3(0.14, 0.09, 0.19))],
+private let head = Lump(k: 0.22, parts: [Ball(V3(0, 0.02, 0), V3(0.68, 0.68, 0.62)), Ball(V3(0, 0.34, 0.02), V3(0.54, 0.56, 0.52)), Ball(V3(-0.40, -0.14, 0.14), V3(0.41, 0.42, 0.42)), Ball(V3(0.40, -0.14, 0.14), V3(0.41, 0.42, 0.42)), Ball(V3(0, -0.36, 0.14), V3(0.50, 0.33, 0.46)), Ball(V3(0, -0.05, 0.36), V3(0.26, 0.68, 0.49)), Ball(V3(-0.092, -0.40, 0.54), V3(0.155, 0.170, 0.25)), Ball(V3(0.092, -0.40, 0.54), V3(0.155, 0.170, 0.25)), Ball(V3(0, -0.28, 0.55), V3(0.14, 0.13, 0.21)), Ball(V3(0, -0.47, 0.44), V3(0.14, 0.09, 0.19))],
     // 眼窝：眼睛那里稍微往里收一点
-    dents: [-1, 1].map { Ball(V3($0 * 0.98, 0.16, 0.46), V3(0.46, 0.34, 0.46)) })
+    dents: [-1, 1].map { Ball(V3($0 * 0.98, 0.16, 0.46), V3(0.46, 0.34, 0.46)) },
+    // 腮帮子从眼睛往下一路收进去，下半截不能比上面宽；下巴底下磨平，不许戳出个尖
+    shape: { V3($0.x * (1 + 0.34 * smooth(0.02, -0.50, $0.y) * smooth(0.16, 0.42, abs($0.x))), $0.y * (1 + 0.20 * smooth(-0.46, -0.60, $0.y)), $0.z) })
 // 身子是一颗斜着往右后方趴的大蛋，比头宽一倍
 private let body = Lump(k: 0.30, parts: [Ball(V3(0.62, -0.28, -0.62), V3(0.98, 0.82, 0.98)), Ball(V3(0.22, -0.40, -0.18), V3(0.80, 0.68, 0.72)), Ball(V3(-0.36, -0.58, 0.30), V3(0.48, 0.46, 0.44))]), BODY = V3(0.30, -0.38, -0.26), BACK = V3(0.62, 0, -0.78)
 private func leg(_ s: Float) -> Lump { Lump(k: 0.08, parts: [Ball(V3(HEAD.x + s * 0.25, -0.92, 0.78), V3(0.165, 0.20, 0.18)), Ball(V3(HEAD.x + s * 0.25, -1.05, 0.94), V3(0.170, 0.095, 0.21))]) }
@@ -119,7 +121,7 @@ private func growHead() -> SCNGeometry {
         let beard = z > 0.2 ? smooth(0.14, 0.27, ax) * smooth(-0.11, -0.27, y) * smooth(-0.58, -0.48, y) * (1 - smooth(0.02, 0.10, out)) : 0   // 嘴两边那两撇
         var long = max(smooth(-0.01, 0.24, out), brow * 0.42 * smooth(0.48, 0.34, y), beard * 0.20)
         let bare = z > 0 ? smooth(-0.34, -0.48, y) * smooth(0.60, 0.36, ax) : 0; long = min(long, mix(1, 0.17, bare))   // 下巴底下只有一层短绒
-        let round = z > -0.2 ? smooth(0.0, -0.42, y) : 0; long *= 1 - 0.30 * round   // 腮帮子越往下越短一点，散到胸口上
+        let round = z > -0.2 ? smooth(0.0, -0.42, y) : 0; long *= 1 - 0.42 * round   // 腮帮子越往下越短一点，散到胸口上
         // 眼睛周围的毛短；眼睛正上方的也得短，不然垂下来就盖住了
         let near = smooth(0.26, 0.09, eyeward(root)), over = y > EYE.y ? smooth(0.22, 0.08, hypot(ax - EYE.x, z - EYE.z)) * smooth(0.55, 0.15, y - EYE.y) : 0
         long *= (1 - 0.74 * max(near, over)) * (z > 0 ? 1 - 0.55 * smooth(0.30, 0.08, crease(root)) : 1)   // 眼圈的毛短，不然深灰拖成两道泪痕
@@ -127,7 +129,7 @@ private func growHead() -> SCNGeometry {
         long *= 1 - 0.40 * smooth(EYE.z + 0.10, EYE.z + 0.26, z) * smooth(-0.34, -0.08, y) * smooth(0.50, 0.30, y)
         let down = mix(mix(mix(-0.75, -0.95, puff), 0.15, brow), -0.10, top)
         var comb = long > 0.02 ? V3(side * mix(mix(mix(0.55, 0.34, puff), 0.8, brow), 1.0, top), down, mix(-0.30, -0.05, top)) : unit(root - V3(0, -0.35, 0.52))
-        comb.x = mix(comb.x, side * 0.30, round * (1 - top))
+        comb.x = mix(comb.x, side * -0.45, round * (1 - top))
         if beard > 0 { comb = lerp(comb, V3(side * 1.20, -0.38, 0.10), beard) }
         return Plan(root: root, n: n, long: long, top: top, out: out, comb: comb, puff: puff, beard: beard)
     }
@@ -155,13 +157,15 @@ private func growHead() -> SCNGeometry {
         var color = lerp(lerp(DEEP, TAUPE, shade), lerp(GREY, ASH, shade), s.top)
         let pale = smooth(0.34, 0.68, ax + r.wild(0.10).x) * smooth(0.10, -0.30, y) * 0.35 + smooth(0.06, -0.34, y + r.wild(0.34).x) * 0.92
         color = lerp(color, CREAM, clamp(pale, 0, 0.90))             // 腮帮子外圈、下边越来越浅
-        let bib: Float = (z > -0.1 ? 0.75 : 0) * smooth(-0.46, -0.62, y + r.wild(0.12).x) * smooth(0.66, 0.46, ax)
+        let bib: Float = (z > -0.1 ? 0.40 : 0) * smooth(-0.46, -0.62, y + r.wild(0.12).x) * smooth(0.66, 0.46, ax)
         color = lerp(lerp(color, WHITE, bib), lerp(GREY, ASH, shade * 0.35), max(patch, ring))    // 眼睛埋在一块深灰里
         color = lerp(lerp(lerp(color, PEACH, warm * 0.75), lerp(WHITE, CREAM, 0.45), white), PINK, nose * 0.85)
-        let tuck = z > 0.2 ? smooth(0.48, 0.10, s.out) * smooth(-0.44, -0.56, y) * (1 - white) * 0.38 : 0   // 嘴底下背光
+        let low = cut[cut.count - 1].y + (g.tone - 0.5) * 0.14 + r.wild(0.12).y
+        color = lerp(color, lerp(CREAM, WHITE, 0.10 + 0.5 * shade), 0.92 * smooth(-0.52, -0.80, low))   // 垂到最下面的毛化进白胸口里，看不出一道边
+        let tuck = z > 0.2 ? smooth(0.48, 0.10, s.out) * smooth(-0.44, -0.52, y) * smooth(-0.66, -0.56, y) * (1 - white) * 0.16 : 0   // 嘴底下背光
         // 嘴的圆鼓靠明暗：往下、往两边转过去的地方暗一点，两瓣中间一道浅沟
         let under = 0.22 * smooth(-0.10, -0.80, s.n.y), flank = 0.20 * smooth(0.50, 0.95, abs(s.n.x)), groove = 0.16 * smooth(0.06, 0.0, ax) * smooth(-0.40, -0.46, y)
-        let form = z > 0.2 ? white * smooth(-0.05, -0.25, y) * (under + flank + groove) : 0
+        let form = z > 0.2 ? white * smooth(-0.05, -0.25, y) * smooth(-0.62, -0.50, y) * (under + flank + groove) : 0
         let veil = z > 0.2 ? 0.24 * smooth(-0.30, -0.10, y) * smooth(0.55, 0.35, ax) : 0   // 刘海投下来的影子
         let chin = z > -0.42 ? 0.8 * smooth(-0.46, -0.62, y) : 0   // 下巴那把毛按朝前受光
         if chin > 0 { lit = lit.map { unit(lerp($0, V3($0.x * 0.5, 0.25, 0.9), chin)) } }
@@ -254,7 +258,7 @@ private func growBody() -> SCNGeometry {
         var h = fall(p, d, k, steps: 4, drop: 0.12, skin: chest, off: 0.01 + r.roll() * 0.08, bend: r.wild(0.8), turn: g.turn)
         for k in h.pts.indices { h.pts[k].y = max(h.pts[k].y, -1.12) }
         let wide = 0.0046 * (0.75 + r.roll() * 0.5), white = lerp(CREAM, WHITE, r.roll())
-        coat.strand(h.pts, h.lit, wide: wide, color: lerp(white, TAUPE, 0.55 * smooth(-0.62, -0.36, p.y) * r.roll()), ao: mix(0.86, 1, smooth(-0.45, -0.75, p.y)), loose: 0.3)
+        coat.strand(h.pts, h.lit, wide: wide, color: lerp(white, TAUPE, 0.50 * smooth(-0.84, -0.40, p.y) * r.roll()), ao: mix(0.86, 1, smooth(-0.45, -0.75, p.y)), loose: 0.3)
     }
     for s: Float in [-1, 1] { let f = leg(s); for i in 0..<3200 {
         let p = f.reach(inLeg(s), unit(Fur.on(i, 3200) + r.wild(0.05))), n = f.grad(p)
