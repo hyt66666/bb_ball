@@ -4,8 +4,9 @@
 const {app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, screen} = require('electron')
 const fs = require('fs'), path = require('path')
 
-const W = 124, H = 112, CENTER = {x: 53, y: 60}, REACH = 44   // 身子的圆心和半径
 const names = ['雾蓝', '奶白', '樱粉', '长毛兔']                   // 和 puff.js 里的 skins 对着
+// 窗口多大，身子的圆心（从左上角量）和半径；兔子比毛球大一圈
+const BALL = {w: 124, h: 112, x: 53, y: 60, r: 44}, RABBIT = {w: 208, h: 188, x: 99, y: 104, r: 76}, shape = (skin = saved.skin) => skin === 3 ? RABBIT : BALL
 const file = path.join(app.getPath('userData'), 'settings.json')
 let saved = {on: true, skin: 0}, win, tray, grab, solid = false, last = '', at = {x: 0, y: 0}
 const winked = [0, 0]
@@ -23,13 +24,13 @@ function save(s) {
 
 /// 上次放在哪就还在哪；没放过，或者那块屏幕拔了，就待在右下角。
 function home() {
-  const inside = ({workArea: a}) => saved.x < a.x + a.width && saved.x + W > a.x && saved.y < a.y + a.height && saved.y + H > a.y
+  const {w, h} = shape(), inside = ({workArea: a}) => saved.x < a.x + a.width && saved.x + w > a.x && saved.y < a.y + a.height && saved.y + h > a.y
   if (saved.x !== undefined && screen.getAllDisplays().some(inside)) return {x: saved.x, y: saved.y}
   const a = screen.getPrimaryDisplay().workArea
-  return {x: a.x + a.width - W - 56, y: a.y + a.height - H - 34}
+  return {x: a.x + a.width - w - 56, y: a.y + a.height - h - 34}
 }
 // 每次都连大小一起给：缩放不是 100% 的屏幕上只改位置，窗口会越拖越大
-function move(p) { at = {x: Math.round(p.x), y: Math.round(p.y)}; win.setBounds({...at, width: W, height: H}) }
+function move(p) { at = {x: Math.round(p.x), y: Math.round(p.y)}; win.setBounds({...at, width: shape().w, height: shape().h}) }
 
 /// 鼠标键有没有按下，点在哪个窗口上都算。Windows 上直接问系统，不装钩子。
 const pressed = process.platform !== 'win32' ? () => [false, false] : (() => {
@@ -44,9 +45,9 @@ function tick() {
   if (!saved.on) return
   const m = screen.getCursorScreenPoint(), t = Date.now()
   if (grab) move({x: m.x - grab.x, y: m.y - grab.y})
-  const x = m.x - at.x - CENTER.x, y = at.y + CENTER.y - m.y, far = Math.hypot(x, y)
+  const b = shape(), x = m.x - at.x - b.x, y = at.y + b.y - m.y, far = Math.hypot(x, y)
   // 周围那圈空白要点得透，不挡后面的窗口：鼠标到了身上才接
-  const on = !!grab || far < REACH
+  const on = !!grab || far < b.r
   if (on !== solid) { solid = on; win.setIgnoreMouseEvents(!on) }
   const down = pressed()
   down.forEach((d, i) => { if (d && !held[i]) winked[i] = t })
@@ -65,7 +66,15 @@ function show(on) {
   tell({}); menus()
 }
 
-const colors = () => ({label: '换样子', submenu: names.map((label, skin) => ({label, type: 'radio', checked: saved.skin === skin, click: () => { save({skin}); tell({}); menus() }}))})
+/// 换样子：大小变了的话身子还在原地，底边不动。
+function wear(skin) {
+  const a = shape(), b = shape(skin)
+  save({skin})
+  if (a !== b) { move({x: at.x + a.x - b.x, y: at.y + a.h - b.h}); save(at) }
+  tell({}); menus()
+}
+
+const colors = () => ({label: '换样子', submenu: names.map((label, skin) => ({label, type: 'radio', checked: saved.skin === skin, click: () => wear(skin)}))})
 function menus() {
   tray.setContextMenu(Menu.buildFromTemplate([
     {label: '放在桌面上', type: 'checkbox', checked: saved.on, click: () => show(!saved.on)}, colors(), {type: 'separator'}, {label: '退出', click: () => app.quit()},
@@ -80,7 +89,7 @@ else {
     app.dock?.hide()
     load()
     win = new BrowserWindow({
-      ...home(), width: W, height: H, show: false, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: false, maximizable: false, fullscreenable: false,
+      ...home(), width: shape().w, height: shape().h, show: false, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: false, maximizable: false, fullscreenable: false,
       skipTaskbar: true, alwaysOnTop: true, focusable: false, title: 'BB Ball',
       webPreferences: {preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false},
     })

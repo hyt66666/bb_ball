@@ -7,14 +7,14 @@ import SwiftUI
 final class Pet: NSObject, ObservableObject {
     static let shared = Pet()
     @AppStorage("petOn") var on = true { didSet { objectWillChange.send(); layout() } }
-    @AppStorage("petSkin") var skin = 0 { didSet { objectWillChange.send() } }
+    @AppStorage("petSkin") var skin = 0 { didSet { objectWillChange.send(); fit(from: oldValue) } }
 
     private var body: PetPanel?
     private var grab: NSPoint?
 
     func start() {
         guard body == nil else { return }
-        let p = PetPanel(size: PuffView.size, view: PetHost(rootView: PetView().environmentObject(self)))
+        let p = PetPanel(size: Skin.at(skin).size, view: PetHost(rootView: PetView().environmentObject(self)))
         body = p
         p.setFrameOrigin(home())
         layout()
@@ -30,19 +30,27 @@ final class Pet: NSObject, ObservableObject {
 
     /// 上次放在哪就还在哪；没放过，或者那块屏幕拔了，就待在右下角。
     private func home() -> NSPoint {
-        let d = UserDefaults.standard, size = PuffView.size
+        let d = UserDefaults.standard, size = Skin.at(skin).size
         let saved = NSRect(x: d.double(forKey: "petX"), y: d.double(forKey: "petY"), width: size.width, height: size.height)
         if d.object(forKey: "petX") != nil, NSScreen.screens.contains(where: { $0.visibleFrame.intersects(saved) }) { return saved.origin }
         let s = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
         return NSPoint(x: s.maxX - size.width - 56, y: s.minY + 34)
     }
 
+    /// 兔子比毛球大一圈：换样子时窗口跟着变，身子还在原地，底边不动。
+    private func fit(from old: Int) {
+        let a = Skin.at(old), b = Skin.at(skin)
+        guard let p = body, a.size != b.size else { return }
+        p.setFrame(NSRect(origin: NSPoint(x: p.frame.minX + a.body.x - b.body.x, y: p.frame.minY), size: b.size), display: true)
+        drop()
+    }
+
     private func reach() {
         guard let body, body.isVisible else { return }
-        let m = NSEvent.mouseLocation, c = NSPoint(x: body.frame.minX + 53, y: body.frame.minY + 52)
+        let m = NSEvent.mouseLocation, b = Skin.at(skin).body, c = NSPoint(x: body.frame.minX + b.x, y: body.frame.minY + b.y)
         Gaze.look(m.x - c.x, m.y - c.y)
         guard grab == nil else { return }
-        let on = hypot(m.x - c.x, m.y - c.y) < 44
+        let on = hypot(m.x - c.x, m.y - c.y) < b.r
         if body.ignoresMouseEvents == on { body.ignoresMouseEvents = !on }
     }
 
@@ -87,7 +95,7 @@ struct PetView: View {
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
-        PuffView(now: .init(skin: pet.skin, still: still)).frame(width: PuffView.size.width, height: PuffView.size.height)
+        PuffView(now: .init(skin: pet.skin, still: still)).frame(width: Skin.at(pet.skin).size.width, height: Skin.at(pet.skin).size.height)
             .contentShape(Rectangle().inset(by: 8))
             .gesture(DragGesture(minimumDistance: 4).onChanged { _ in pet.drag() }.onEnded { _ in pet.drop() })
             .contextMenu {

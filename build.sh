@@ -7,14 +7,6 @@ APP="$TMP/BB Ball.app"; BIN="$APP/Contents/MacOS/bb-ball"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 swiftc -parse-as-library -O -swift-version 5 -target "$(uname -m)-apple-macos14.0" Sources/*.swift -o "$BIN"
 strip -S -x "$BIN"   # 去掉调试信息，里面有本机路径
-# 图标是它自己画的
-"$BIN" --icon "$TMP/icon.png"
-mkdir "$TMP/icon.iconset"
-for s in 16 32 128 256 512; do
-  sips -z $s $s "$TMP/icon.png" --out "$TMP/icon.iconset/icon_${s}x${s}.png" >/dev/null
-  sips -z $((s * 2)) $((s * 2)) "$TMP/icon.png" --out "$TMP/icon.iconset/icon_${s}x${s}@2x.png" >/dev/null
-done
-iconutil -c icns "$TMP/icon.iconset" -o "$APP/Contents/Resources/icon.icns"
 cat > "$APP/Contents/Info.plist" <<'P'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -30,8 +22,17 @@ cat > "$APP/Contents/Info.plist" <<'P'
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
+  <key>SCNDisableLinearSpaceRendering</key><true/>
 </dict></plist>
 P
+# 图标是它自己画的
+"$BIN" --icon "$TMP/icon.png"
+mkdir "$TMP/icon.iconset"
+for s in 16 32 128 256 512; do
+  sips -z $s $s "$TMP/icon.png" --out "$TMP/icon.iconset/icon_${s}x${s}.png" >/dev/null
+  sips -z $((s * 2)) $((s * 2)) "$TMP/icon.png" --out "$TMP/icon.iconset/icon_${s}x${s}@2x.png" >/dev/null
+done
+iconutil -c icns "$TMP/icon.iconset" -o "$APP/Contents/Resources/icon.icns"
 codesign --force --sign - "$APP"
 DEST="${1:-$HOME/Applications}"
 mkdir -p "$DEST"; rm -rf "$DEST/BB Ball.app"; cp -R "$APP" "$DEST/"

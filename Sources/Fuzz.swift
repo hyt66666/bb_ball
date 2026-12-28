@@ -2,6 +2,7 @@
 // 眼睛是颗玻璃珠子，眯眼和小嘴用距离场捏。没有图片，没有模型文件。
 
 import AppKit
+import MetalKit
 import os
 import SceneKit
 import SwiftUI
@@ -44,8 +45,13 @@ func mesh(_ f: SDF, _ lo: V3, _ hi: V3, _ step: Float) -> SCNGeometry {
 /// 固定的随机数，每次长出来都一样。
 struct Dice { var s: UInt64 = 0x9e3779b97f4a7c15; mutating func roll() -> Float { s ^= s << 13; s ^= s >> 7; s ^= s << 17; return Float(s % 1_000_003) / 1_000_003 } }
 
+/// 着色器里算的是线性颜色，最后自己转成 sRGB。SceneKit 自带的那一套关掉了（build.sh 里的 SCNDisableLinearSpaceRendering）：它先抗锯齿再转，透明背景上毛边会多一圈白。
+func paint(_ c: String) -> String { "\n_output.color = float4(mix(\(c) * 12.92, 1.055 * pow(max(\(c), 0.0), float3(1.0 / 2.4)) - 0.055, step(0.0031308, \(c))), 1.0);" }
+
+func source<T>(_ a: [T], _ s: SCNGeometrySource.Semantic, _ n: Int) -> SCNGeometrySource { a.withUnsafeBytes { SCNGeometrySource(data: Data($0), semantic: s, vectorCount: a.count, usesFloatComponents: true, componentsPerVector: n, bytesPerComponent: 4, dataOffset: 0, dataStride: MemoryLayout<T>.stride) } }
+
 enum Fur {
-    static let count = 30_000
+    static let count = 30_000, seg = 3
     static let eye: [V3] = [dir(-18, -3), dir(18, -3)], cheek: [V3] = [dir(-34, -15), dir(34, -15)], mouth = dir(0, -11)
     /// 经度、纬度（度）朝哪。正前方是 +z。
     static func dir(_ yaw: Float, _ pitch: Float) -> V3 { let a = yaw * .pi / 180, b = pitch * .pi / 180; return V3(sin(a) * cos(b), sin(b), cos(a) * cos(b)) }
@@ -54,21 +60,19 @@ enum Fur {
     static func on(_ i: Int, _ n: Int) -> V3 { let y = 1 - 2 * (Float(i) + 0.5) / Float(n), q = max(0, 1 - y * y).squareRoot(), a = Float(i) * (Float.pi * (3 - Float(5).squareRoot())); return V3(cos(a) * q, y, sin(a) * q) }
 
     /// 一把毛攒成一个网格。
-    struct Coat {
-        var seg = 3
+    private struct Coat {
         var pos: [V3] = [], tan: [V3] = [], uv: [SIMD2<Float>] = [], uv2: [SIMD2<Float>] = [], nrm: [SIMD4<Float>] = [], ix: [Int32] = []
-        /// 从 root 朝 n 长出来，弯向 tip。lit 是按哪个朝向受光；kind 是哪种颜色的毛，见 light 里的 tint。
-        mutating func hair(_ root: V3, _ n: V3, _ tip: V3, wide: Float, tone: Float, pink: Float = 0, loose: Float = 1, kind: Int = 0, lit: V3? = nil) {
-            let c = (lit ?? n) * 0.5 + 0.5, base = Int32(pos.count), m = root + n * length(tip - root) * 0.45
+        /// 从 root 朝 n 长出来，弯向 tip。
+        mutating func hair(_ root: V3, _ n: V3, _ tip: V3, wide: Float, tone: Float, pink: Float, loose: Float) {
+            let base = Int32(pos.count), m = root + n * length(tip - root) * 0.45
             for k in 0...seg {
                 let u = Float(k) / Float(seg), a = root + (m - root) * u, b = m + (tip - m) * u, g = normalize(b - a + n * 1e-4)
-                for s: Float in [-1, 1] { pos.append(a + (b - a) * u); tan.append(g); uv.append([u, s * wide * (1 - u * u * 0.88)]); uv2.append([tone + Float(kind * 2), pink]); nrm.append(SIMD4(c, loose)) }
+                for s: Float in [-1, 1] { pos.append(a + (b - a) * u); tan.append(g); uv.append([u, s * wide * (1 - u * u * 0.88)]); uv2.append([tone, pink]); nrm.append(SIMD4(n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, n.z * 0.5 + 0.5, loose)) }
                 if k < seg { let q = base + Int32(k * 2); ix += [q, q + 1, q + 2, q + 1, q + 3, q + 2] }
             }
         }
         func mesh() -> SCNGeometry {
-            func src<T>(_ a: [T], _ s: SCNGeometrySource.Semantic, _ n: Int) -> SCNGeometrySource { a.withUnsafeBytes { SCNGeometrySource(data: Data($0), semantic: s, vectorCount: a.count, usesFloatComponents: true, componentsPerVector: n, bytesPerComponent: 4, dataOffset: 0, dataStride: MemoryLayout<T>.stride) } }
-            return SCNGeometry(sources: [src(pos, .vertex, 3), src(tan, .normal, 3), src(uv, .texcoord, 2), src(uv2, .texcoord, 2), src(nrm, .color, 4)], elements: [SCNGeometryElement(indices: ix, primitiveType: .triangles)])
+            return SCNGeometry(sources: [source(pos, .vertex, 3), source(tan, .normal, 3), source(uv, .texcoord, 2), source(uv2, .texcoord, 2), source(nrm, .color, 4)], elements: [SCNGeometryElement(indices: ix, primitiveType: .triangles)])
         }
     }
 
@@ -100,8 +104,6 @@ enum Fur {
     /// 怎么受光：左上主光、右后轮廓光、底下压暗。n 是球面朝向，u 是在毛的哪一段。
     private static let args = "#pragma arguments\nfloat3 top;\nfloat3 low;\nfloat3 dark;\nfloat3 tip;\nfloat3 blush;\nfloat2 socket;\n"
     private static let light = """
-        float kind = floor(tone * 0.5 + 0.01); tone -= kind * 2.0;
-        float3 tint = kind < 0.5 ? float3(1.0) : kind < 1.5 ? float3(0.43, 0.355, 0.295) * (0.72 + tone * 0.60) : kind < 2.5 ? float3(0.085, 0.070, 0.066) : float3(0.84, 0.68, 0.51);   // 白、灰棕、深灰、浅杏
         float3 v = normalize(float3(0.0, 0.20, 0.98)), l = normalize(float3(-0.52, 0.74, 0.60));
         float nl = dot(normalize(n + h * 0.25), l);
         float3 c = mix(low, top, smoothstep(-0.75, 0.85, n.y - n.x * 0.25)) * (0.95 + tone * 0.10);
@@ -113,13 +115,12 @@ enum Fur {
         float edge = pow(1.0 - saturate(dot(n, v)), 2.2);
         lit += tip * edge * smoothstep(0.2, 1.0, u) * (0.55 * saturate(dot(n, normalize(float3(0.80, 0.42, -0.42)))) + 0.16 * saturate(n.y + 0.3));
         lit *= 1.0 - (side < 0.0 ? socket.x : socket.y) * saturate(-pink) * mix(0.70, 0.46, u);   // pink 小于 0 是眼窝，side 分左右
-        _output.color = float4(lit * tint, 1.0);
-        """
+        """ + paint("lit")
 
     /// 毛底下的芯，跟毛一套光。
-    static func hide(_ kind: Int = 0) -> SCNMaterial {
-        let m = SCNMaterial(); m.lightingModel = .constant; m.isDoubleSided = true
-        m.shaderModifiers = [.fragment: args + "#pragma body\nfloat u = 0.12, tone = \(kind * 2).5, pink = 0.0, side = 0.0; float3 n = normalize((scn_frame.inverseViewTransform * float4(_surface.normal, 0)).xyz), h = n;" + light]
+    static func hide() -> SCNMaterial {
+        let m = SCNMaterial(); m.lightingModel = .constant
+        m.shaderModifiers = [.fragment: args + "#pragma body\nfloat u = 0.12, tone = 0.5, pink = 0.0, side = 0.0; float3 n = normalize((scn_frame.inverseViewTransform * float4(_surface.normal, 0)).xyz), h = n;" + light]
         return m
     }
 
@@ -162,14 +163,18 @@ enum Fur {
 /// 毛色，右键能换。别用肉色，缩小了像个光头。顶上、底下、背光面各一个颜色，球才有体积。
 struct Skin {
     let name: String
-    let top, low, dark, tip, blush: Int
+    var top = 0, low = 0, dark = 0, tip = 0, blush = 0
     var rabbit = false
     static let all = [
         Skin(name: "雾蓝", top: 0xd3e3ff, low: 0x8da6ee, dark: 0x3b4292, tip: 0xf4f8ff, blush: 0xb99cf5),
         Skin(name: "奶白", top: 0xfff4e6, low: 0xe6c9b4, dark: 0x80594f, tip: 0xffffff, blush: 0xf59a8c),
         Skin(name: "樱粉", top: 0xffdce8, low: 0xf48db2, dark: 0x8c2f69, tip: 0xfff3f7, blush: 0xff6f9c),
-        Skin(name: "长毛兔", top: 0xfffaf2, low: 0xe9d8cc, dark: 0x9a8a82, tip: 0xffffff, blush: 0xf5a8a0, rabbit: true),   // 这是白毛的颜色，灰棕、深灰、浅杏在光里往上乘
+        Skin(name: "长毛兔", rabbit: true),   // 颜色在 Rabbit.swift 里
     ]
+    static func at(_ i: Int) -> Skin { all[min(max(i, 0), all.count - 1)] }
+    /// 窗口多大；身子的圆心（从左下角量）和半径，鼠标到了里面才接。
+    var size: CGSize { rabbit ? CGSize(width: 208, height: 188) : CGSize(width: 124, height: 112) }
+    var body: (x: Double, y: Double, r: Double) { rabbit ? (99, 84, 76) : (53, 52, 44) }
 }
 func linear(_ h: Int) -> SCNVector3 { func f(_ v: Int) -> Double { let c = Double(v & 255) / 255; return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }; return SCNVector3(f(h >> 16), f(h >> 8), f(h)) }
 
@@ -201,72 +206,80 @@ struct Pose {
 
 // MARK: - 毛团子
 
-final class Puff: @unchecked Sendable {
+/// 眼珠：深棕的玻璃珠子，跟身上同一盏灯；上沿被毛挡着发暗，底下透一点光。
+func glass(_ brown: Float = 1) -> SCNMaterial {
+    let m = SCNMaterial(); m.lightingModel = .constant
+    m.shaderModifiers = [.fragment: """
+    #pragma arguments
+    float2 gaze;
+    #pragma body
+    float3 n = normalize(_surface.normal), v = normalize(_surface.view), r = reflect(-v, n);
+    float pupil = smoothstep(0.60, 0.80, dot(n, normalize(float3(gaze * 0.75, 0.80))));   // 大瞳孔朝鼠标那边偏，另一边露出棕色
+    float3 c = mix(float3(0.190, 0.072, 0.034) * \(brown) * mix(1.15, 0.55, smoothstep(-0.8, 0.8, n.y)), float3(0.007, 0.004, 0.004), pupil);
+    c *= mix(1.0, 0.25, smoothstep(0.55, 0.95, length(n.xy)));
+    c += float3(1.0, 0.98, 0.95) * smoothstep(0.925, 0.955, dot(r, normalize(float3(-0.50, 0.50, 0.70))));
+    c += float3(1.0, 0.80, 0.70) * 0.035 * smoothstep(0.86, 0.99, dot(r, normalize(float3(0.42, -0.62, 0.66))));
+    """ + paint("c")]
+    return m
+}
+
+/// 脚下的影子。
+func shadow() -> SCNNode {
+    let blob = NSImage(size: NSSize(width: 256, height: 256), flipped: false) { r in
+        let c = NSPoint(x: r.midX, y: r.midY)
+        NSGradient(colorsAndLocations: (NSColor(white: 0, alpha: 0.62), 0), (NSColor(white: 0, alpha: 0.40), 0.24), (NSColor(white: 0, alpha: 0.13), 0.52), (NSColor(white: 0, alpha: 0.03), 0.78), (NSColor(white: 0, alpha: 0), 1))!.draw(fromCenter: c, radius: 0, toCenter: c, radius: r.width / 2, options: []); return true
+    }
+    let m = SCNMaterial(), g = SCNPlane(width: 2.5, height: 1.9), n = SCNNode(geometry: g)
+    m.lightingModel = .constant; m.diffuse.contents = blob; m.isDoubleSided = true; m.writesToDepthBuffer = false
+    g.materials = [m]; n.eulerAngles.x = -.pi / 2; n.renderingOrder = -1; return n
+}
+
+/// 桌面上能摆的东西：毛球、兔子。t 是几秒了；look 是鼠标在哪个方向；wink 是左右眼有没有被点；still 是不要动。
+protocol Doll: AnyObject, Sendable {
+    var scene: SCNScene { get }
+    var camera: SCNNode { get }
+    func wear(_ i: Int)
+    func set(_ t: Double, look: SIMD2<Double>, wink: [Bool], still: Bool)
+}
+func sculpt(rabbit: Bool) -> any Doll { rabbit ? Rabbit() : Puff(Puff.sculpt()) }
+
+final class Puff: Doll, @unchecked Sendable {
     /// 长毛、捏形状都在后台做。
-    struct Parts { let fur, arc: SCNGeometry; let rabbit: Bool }
-    static func sculpt(rabbit: Bool = false) -> Parts {
+    struct Parts { let fur, arc: SCNGeometry }
+    static func sculpt() -> Parts {
         let arc: SDF = { p in
             let r: Float = 0.125, a = atan2(p.y, p.x), e: Float = 0.30
             let q = a > e && a < .pi - e ? V3(cos(a) * r, sin(a) * r, 0) : V3((p.x > 0 ? 1 : -1) * cos(e) * r, sin(e) * r, 0)
             return length(p - q) - 0.036
         }
-        return Parts(fur: rabbit ? Rabbit.grow() : Fur.grow(), arc: mesh(arc, [-0.19, -0.03, -0.06], [0.19, 0.19, 0.06], 0.009), rabbit: rabbit)
+        return Parts(fur: Fur.grow(), arc: mesh(arc, [-0.19, -0.03, -0.06], [0.19, 0.19, 0.06], 0.009))
     }
 
-    let scene = SCNScene(), camera = SCNNode(), rabbit: Bool
-    private let fluff = SCNNode(), face = SCNNode(), shade: SCNNode
+    let scene = SCNScene(), camera = SCNNode()
+    private let fluff = SCNNode(), face = SCNNode(), shade = shadow()
     private var open: [SCNNode] = [], smile: [SCNNode] = []
-    private let hair = Fur.material(), iris = SCNMaterial(), eyeAt: (yaw: Float, pitch: Float)
-    private var cores: [SCNMaterial] = [], worn = -1
-    private var lag = V3.zero, eyes = SIMD2<Double>.zero, turn = SIMD2<Double>.zero, was = (roll: 0.0, t: 0.0)
+    private let hair = Fur.material(), iris = glass(), core = Fur.hide()
+    private var worn = -1, lag = V3.zero, eyes = SIMD2<Double>.zero, turn = SIMD2<Double>.zero, was = (roll: 0.0, t: 0.0)
 
     init(_ p: Parts) {
-        rabbit = p.rabbit; eyeAt = p.rabbit ? Rabbit.eyeAt : (18, -3)
         let ink = SCNMaterial(); ink.lightingModel = .constant; ink.diffuse.contents = rgb(0x2a1b16)
-        // 眼珠：深棕的玻璃珠子，跟身上同一盏灯；上沿被毛挡着发暗，底下透一点光
-        iris.lightingModel = .constant
-        iris.shaderModifiers = [.fragment: """
-        #pragma arguments
-        float2 gaze;
-        #pragma body
-        float3 n = normalize(_surface.normal), v = normalize(_surface.view), r = reflect(-v, n);
-        float pupil = smoothstep(0.60, 0.80, dot(n, normalize(float3(gaze * 0.75, 0.80))));   // 大瞳孔朝鼠标那边偏，另一边露出棕色
-        float3 c = mix(float3(0.190, 0.072, 0.034) * mix(1.15, 0.55, smoothstep(-0.8, 0.8, n.y)), float3(0.007, 0.004, 0.004), pupil);
-        c *= mix(1.0, 0.25, smoothstep(0.55, 0.95, length(n.xy)));
-        c += float3(1.0, 0.98, 0.95) * smoothstep(0.925, 0.955, dot(r, normalize(float3(-0.50, 0.50, 0.70))));
-        c += float3(1.0, 0.80, 0.70) * 0.035 * smoothstep(0.86, 0.99, dot(r, normalize(float3(0.42, -0.62, 0.66))));
-        _output.color = float4(c, 1.0);
-        """]
         func put(_ g: SCNGeometry, _ to: SCNNode, _ m: SCNMaterial, _ at: V3 = .zero) -> SCNNode { let q = g.copy() as! SCNGeometry; q.materials = [m]; let n = SCNNode(geometry: q); n.simdPosition = at; to.addChildNode(n); return n }
         /// 贴在球面上，正面朝外。
         func stick(_ n: SCNNode, _ d: V3, _ r: Float) { n.simdPosition = d * r; n.simdOrientation = simd_quatf(from: V3(0, 0, 1), to: d) }
-        let blob = NSImage(size: NSSize(width: 256, height: 256), flipped: false) { r in
-            let c = NSPoint(x: r.midX, y: r.midY)
-            NSGradient(colorsAndLocations: (NSColor(white: 0, alpha: 0.62), 0), (NSColor(white: 0, alpha: 0.40), 0.24), (NSColor(white: 0, alpha: 0.13), 0.52), (NSColor(white: 0, alpha: 0.03), 0.78), (NSColor(white: 0, alpha: 0), 1))!.draw(fromCenter: c, radius: 0, toCenter: c, radius: r.width / 2, options: []); return true
-        }
-        let sm = SCNMaterial(); sm.lightingModel = .constant; sm.diffuse.contents = blob; sm.isDoubleSided = true; sm.writesToDepthBuffer = false
-        shade = put(SCNPlane(width: 2.5, height: 1.9), scene.rootNode, sm, V3(0.10, -1.13, 0.05)); shade.eulerAngles.x = -.pi / 2; shade.renderingOrder = -1
+        shade.position = SCNVector3(0.10, -1.13, 0.05); scene.rootNode.addChildNode(shade)
 
         // 毛 + 底下那颗深色的芯，缝里才不会透
         _ = put(p.fur, fluff, hair)
-        let c = SCNSphere(radius: 0.985); c.segmentCount = 96
-        func hide(_ g: SCNGeometry, _ kind: Int, _ at: V3 = .zero) -> SCNNode { let m = Fur.hide(kind); cores.append(m); return put(g, fluff, m, at) }
-        _ = hide(c, rabbit ? 3 : 0)
-        if rabbit {
-            for e in Rabbit.ears { _ = hide(Rabbit.skin(e), 2) }
-            for (at, r) in Rabbit.snout { let b = SCNSphere(radius: 1); b.segmentCount = 32; hide(b, 0, at).simdScale = r }
-            let pink = SCNMaterial(); pink.lightingModel = .constant; pink.diffuse.contents = rgb(0xe99a98)
-            put(SCNSphere(radius: 1), fluff, pink, V3(0, -0.225, 1.150)).simdScale = V3(0.088, 0.056, 0.050)
-        }
+        let c = SCNSphere(radius: 0.985); c.segmentCount = 96; _ = put(c, fluff, core)
         fluff.addChildNode(face)
-        for _ in 0..<2 {
-            let o = SCNNode(); face.addChildNode(o)
+        for (i, s) in [Float(-1), 1].enumerated() {
+            let d = Fur.eye[i], o = SCNNode(); stick(o, d, 1.000); face.addChildNode(o)
             let b = SCNSphere(radius: 0.142); b.segmentCount = 48; put(b, o, iris).simdScale = V3(1, 1.14, 0.92)
             open.append(o)
-            smile.append(put(p.arc, face, ink))
+            let m = put(p.arc, face, ink); stick(m, Fur.dir(s * 18, -5.5), 1.085); smile.append(m)
         }
         // 小嘴：两道小弧拼成 ω
-        for s: Float in [-1, 1] { let m = put(p.arc, face, ink); if rabbit { m.simdPosition = V3(s * 0.058, -0.325, 1.185) } else { stick(m, Fur.dir(s * 3.1, -10.5), 1.085) }; m.simdScale = V3(0.48, -0.48, 0.62) }
+        for s: Float in [-1, 1] { let m = put(p.arc, face, ink); stick(m, Fur.dir(s * 3.1, -10.5), 1.085); m.simdScale = V3(0.48, -0.48, 0.62) }
         scene.rootNode.addChildNode(fluff)
         scene.background.contents = NSColor.clear
         let v = SCNCamera(); camera.camera = v; v.fieldOfView = 30; camera.position = SCNVector3(0.20, 1.58, 6.87); camera.look(at: SCNVector3(0.20, 0.18, 0)); scene.rootNode.addChildNode(camera)
@@ -275,10 +288,11 @@ final class Puff: @unchecked Sendable {
     func wear(_ i: Int) {
         guard i != worn else { return }
         worn = i; let k = Skin.all[i]
-        for (n, c) in [("top", k.top), ("low", k.low), ("dark", k.dark), ("tip", k.tip), ("blush", k.blush)] { for m in [hair] + cores { m.setValue(linear(c), forKey: n) } }
+        for (n, c) in [("top", k.top), ("low", k.low), ("dark", k.dark), ("tip", k.tip), ("blush", k.blush)] { hair.setValue(linear(c), forKey: n); core.setValue(linear(c), forKey: n) }
     }
 
-    func set(_ p: Pose, _ t: Double, look: SIMD2<Double> = .zero, wink: [Bool] = [false, false]) {
+    func set(_ t: Double, look: SIMD2<Double>, wink: [Bool], still: Bool) {
+        let p = Pose.at(still ? 1 : t)
         // 身子动，毛慢半拍：往反方向甩，再晃回来
         let dt = min(max(t - was.t, 1 / 120), 0.2), vr = Float((p.roll - was.roll) / dt)
         lag += (V3(simd_clamp(vr * 0.050, -0.20, 0.20), 0, 0) - lag) * Float(min(1, dt * 11)); was = (p.roll, t)
@@ -290,80 +304,81 @@ final class Puff: @unchecked Sendable {
         hair.setValue(CGPoint(x: line[0] ? 0.25 : 1, y: line[1] ? 0.25 : 1), forKey: "socket")
 
         let q = 1 + (1 - p.squash) * 0.62   // 压扁了就往两边摊，体积不变
-        let k = rabbit ? Rabbit.scale : 1, x = (rabbit ? Rabbit.x : 0) - p.roll * 1.1
-        fluff.scale = SCNVector3(q * k, p.squash * k, q * k); fluff.position = SCNVector3(x, -(1 - p.squash * k) * 1.08, 0); fluff.eulerAngles = SCNVector3(p.pitch - turn.y * 0.45, p.yaw + turn.x * 0.70, p.roll)
+        fluff.scale = SCNVector3(q, p.squash, q); fluff.position = SCNVector3(-p.roll * 1.1, -(1 - p.squash) * 1.08, 0); fluff.eulerAngles = SCNVector3(p.pitch - turn.y * 0.45, p.yaw + turn.x * 0.70, p.roll)
         for i in 0..<2 {
             // 自己眨眼是一道往下弯的线，被点了抛媚眼是往上弯的
             open[i].isHidden = line[i]
-            let yaw = (i == 0 ? -1 : 1) * eyeAt.yaw + Float(eyes.x) * 3.0, up = eyeAt.pitch + Float(eyes.y) * 2.5
-            let d = Fur.dir(yaw, up); open[i].simdPosition = d; open[i].simdOrientation = simd_quatf(from: V3(0, 0, 1), to: d)
-            let c = Fur.dir(yaw, up - 2.5); smile[i].simdPosition = c * 1.085; smile[i].simdOrientation = simd_quatf(from: V3(0, 0, 1), to: c)
+            let yaw = Float(i == 0 ? -18 : 18) + Float(eyes.x) * 3.0, up = Float(eyes.y) * 2.5
+            let d = Fur.dir(yaw, -3 + up); open[i].simdPosition = d; open[i].simdOrientation = simd_quatf(from: V3(0, 0, 1), to: d)
+            let c = Fur.dir(yaw, -5.5 + up); smile[i].simdPosition = c * 1.085; smile[i].simdOrientation = simd_quatf(from: V3(0, 0, 1), to: c)
             smile[i].isHidden = !line[i]; smile[i].simdScale = V3(1, p.shut && !wink[i] ? -0.5 : 1, 1)
         }
-        shade.position.x = 0.10 + x; shade.scale = SCNVector3(q, q, 1)
+        shade.position.x = 0.10 - p.roll * 1.1; shade.scale = SCNVector3(q, q, 1)
     }
 }
 
 // MARK: - 放到界面上
 
 /// 鼠标从它身上穿过去，点击、拖动由外面那层接。
-private final class PuffStage: SCNView { override func hitTest(_ p: NSPoint) -> NSView? { nil } }
+private final class PuffStage: MTKView { override func hitTest(_ p: NSPoint) -> NSView? { nil } }
 
+/// 画布是自己的，不用 SCNView：它一定会把颜色再转一遍，毛边就发白。
 struct PuffView: NSViewRepresentable {
     struct Now { var skin = 0, still = false }
-    static let size = CGSize(width: 124, height: 112)
     var now: Now
 
     func makeCoordinator() -> Driver { Driver() }
 
-    func makeNSView(context c: Context) -> SCNView {
-        let v = PuffStage(frame: .zero, options: nil)
-        v.backgroundColor = .clear; v.antialiasingMode = .multisampling4X; v.delegate = c.coordinator; v.rendersContinuously = true
+    func makeNSView(context c: Context) -> MTKView {
+        let v = PuffStage(frame: .zero, device: c.coordinator.pen.device)
+        v.colorPixelFormat = .bgra8Unorm; v.colorspace = CGColorSpace(name: CGColorSpace.sRGB); v.depthStencilPixelFormat = .depth32Float; v.sampleCount = 4
+        v.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0); v.layer?.isOpaque = false; v.delegate = c.coordinator
         updateNSView(v, context: c)
         return v
     }
 
-    func updateNSView(_ v: SCNView, context c: Context) {
-        let n = now
-        c.coordinator.now.withLock { $0 = n }
-        v.preferredFramesPerSecond = n.still ? 4 : 24
-        c.coordinator.pick(rabbit: Skin.all[min(max(n.skin, 0), Skin.all.count - 1)].rabbit, on: v)
+    func updateNSView(_ v: MTKView, context c: Context) {
+        c.coordinator.now = now
+        v.preferredFramesPerSecond = now.still ? 4 : 24
+        c.coordinator.pick(rabbit: Skin.at(now.skin).rabbit)
     }
 
-    final class Driver: NSObject, SCNSceneRendererDelegate, @unchecked Sendable {
-        let now = OSAllocatedUnfairLock(initialState: Now())
-        private let puff = OSAllocatedUnfairLock<Puff?>(uncheckedState: nil)
-        @MainActor private var made: [Bool: Puff] = [:], shown: Bool?
+    @MainActor final class Driver: NSObject, MTKViewDelegate {
+        let pen = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+        var now = Now()
+        private lazy var queue = pen.device?.makeCommandQueue()
+        private var made: [Bool: any Doll] = [:], shown: Bool?
 
-        /// 毛球和兔子各长一次毛，用到才长，长好之前先留着原来那个。
-        @MainActor func pick(rabbit: Bool, on v: SCNView) {
+        /// 毛球和兔子各长一次毛，用到才长；长好之前先空着，窗口大小已经变了，留着原来那个会忽然变大。
+        func pick(rabbit: Bool) {
             guard shown != rabbit else { return }
             shown = rabbit
-            if let p = made[rabbit] { return put(p, v) }
-            Task.detached(priority: .userInitiated) {
-                let p = Puff(Puff.sculpt(rabbit: rabbit))
-                await MainActor.run { self.made[rabbit] = p; if self.shown == rabbit { self.put(p, v) } }
-            }
+            guard made[rabbit] == nil else { return }
+            Task.detached(priority: .userInitiated) { let d = sculpt(rabbit: rabbit); await MainActor.run { self.made[rabbit] = d } }
         }
-        @MainActor private func put(_ p: Puff, _ v: SCNView) { puff.withLockUnchecked { $0 = p }; v.scene = p.scene; v.pointOfView = p.camera; v.isPlaying = true }
 
-        func renderer(_ r: SCNSceneRenderer, updateAtTime _: TimeInterval) {
-            guard let puff = puff.withLockUnchecked({ $0 }) else { return }
-            let n = now.withLock { $0 }, t = Date().timeIntervalSinceReferenceDate, k = min(max(n.skin, 0), Skin.all.count - 1)
-            guard Skin.all[k].rabbit == puff.rabbit else { return }   // 刚换，新的还没长好
-            puff.wear(k)
-            puff.set(.at(n.still ? 1 : t), t, look: n.still ? .zero : Gaze.at.withLock { $0 }, wink: Wink.now(t))
+        func mtkView(_ v: MTKView, drawableSizeWillChange _: CGSize) {}
+        func draw(in v: MTKView) {
+            guard v.window?.isVisible == true, let pass = v.currentRenderPassDescriptor, let to = v.currentDrawable, let job = queue?.makeCommandBuffer() else { return }
+            if let shown, let d = made[shown] {
+                let t = Date().timeIntervalSinceReferenceDate
+                d.wear(min(max(now.skin, 0), Skin.all.count - 1))
+                d.set(t, look: now.still ? .zero : Gaze.at.withLock { $0 }, wink: Wink.now(t), still: now.still)
+                pen.scene = d.scene; pen.pointOfView = d.camera
+                pen.render(atTime: CACurrentMediaTime(), viewport: CGRect(origin: .zero, size: v.drawableSize), commandBuffer: job, passDescriptor: pass)
+            } else { job.makeRenderCommandEncoder(descriptor: pass)?.endEncoding() }   // 还没长好，擦干净
+            job.present(to); job.commit()
         }
     }
 }
 
 /// 画一张静止的：做图标、做说明图用。
-@MainActor func snap(_ puff: Puff, _ skin: Int, look: SIMD2<Double> = .zero, wink: [Bool] = [false, false], size: CGSize) -> NSImage {
+@MainActor func snap(_ puff: any Doll, _ skin: Int, look: SIMD2<Double> = .zero, wink: [Bool] = [false, false], size: CGSize) -> NSImage {
     let ren = SCNRenderer(device: nil, options: nil)
     ren.scene = puff.scene; ren.pointOfView = puff.camera
     puff.wear(skin)
     // 毛和眼睛都是慢慢跟过去的，先空跑一小段让它们到位
-    for i in 0..<60 { let d = Double(i - 59) / 40; puff.set(.at(1 + d), 101 + d, look: look, wink: wink) }
+    for i in 0..<60 { let d = Double(i - 59) / 40; puff.set(1 + d, look: look, wink: wink, still: false) }
     return ren.snapshot(atTime: 1, with: size, antialiasingMode: .multisampling4X)
 }
 
@@ -377,7 +392,7 @@ struct PuffView: NSViewRepresentable {
 
 /// 应用图标：圆角底板上坐着它自己。
 @MainActor func drawIcon(to path: String) throws {
-    let img = snap(Puff(Puff.sculpt()), 0, look: [0.3, 0.2], size: CGSize(width: 930, height: 840))
+    let img = snap(sculpt(rabbit: false), 0, look: [0.3, 0.2], size: CGSize(width: 930, height: 840))
     try save(path, 1024, 1024) {
         let plate = NSBezierPath(roundedRect: NSRect(x: 100, y: 100, width: 824, height: 824), xRadius: 186, yRadius: 186)
         NSGradient(colors: [rgb(0xffd9a0), rgb(0xfff3dc)])!.draw(in: plate, angle: 90)
@@ -388,7 +403,7 @@ struct PuffView: NSViewRepresentable {
 /// 说明图：一行一个样子，依次是正着看、往左看、往右上看、眨左眼、眨右眼。
 @MainActor func drawFaces(to path: String) throws {
     let all: [(SIMD2<Double>, [Bool])] = [(.zero, [false, false]), ([-0.9, 0.1], [false, false]), ([0.65, 0.65], [false, false]), (.zero, [true, false]), (.zero, [false, true])]
-    let w = 300, h = 270, ball = Puff(Puff.sculpt()), rabbit = Puff(Puff.sculpt(rabbit: true))
+    let w = 300, h = 270, ball = sculpt(rabbit: false), rabbit = sculpt(rabbit: true)
     try save(path, w * all.count, h * Skin.all.count) {
         for (r, bg) in [0xe3e8ee, 0xe9e4db, 0x2a2c34, 0xcfd8d3].enumerated() {
             for (c, x) in all.enumerated() {
