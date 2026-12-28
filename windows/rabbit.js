@@ -338,7 +338,7 @@ export class Rabbit {
         const g = new THREE.SphereGeometry(r, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2)
         g.setAttribute('paint', new THREE.BufferAttribute(new Float32Array(Array.from({length: g.attributes.position.count}, (_, i) => Math.trunc(i / 33) / 16 > rim ? ASH : lerp(GREY, DEEP, 0.4)).flat()), 3)); return g
       }
-      o.position.set(...add(at, n, -0.100)); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...n)); this.head.add(o)
+      o.position.set(...add(at, n, -0.1488)); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...n)); this.head.add(o)
       place(new THREE.SphereGeometry(0.1382, 40, 28), shared.iris(this.look, 0.18), o)
       // 杏仁眼：上下两片眼皮，靠鼻子那头往下斜
       const m = place(shell(0.1474, 0.90), skin, o), low = place(shell(0.1451, 0.84), skin, o)

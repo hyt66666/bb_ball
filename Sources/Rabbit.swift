@@ -356,7 +356,7 @@ final class Rabbit: Doll, @unchecked Sendable {
         // 眼睛：近乎黑的珠子，上下两片深灰眼皮，边上一圈浅灰
         for s: Float in [-1, 1] {
             let at = V3(s * EYE.x, EYE.y, EYE.z), n = V3(s * AIM.x, AIM.y, AIM.z), o = SCNNode(), ball = SCNSphere(radius: 0.1382)
-            o.simdPosition = at - n * 0.100; o.simdOrientation = simd_quatf(from: V3(0, 0, 1), to: n); face.addChildNode(o)
+            o.simdPosition = at - n * 0.1488; o.simdOrientation = simd_quatf(from: V3(0, 0, 1), to: n); face.addChildNode(o)
             ball.segmentCount = 40; put(ball, iris, o)
             // 杏仁眼：上下两片眼皮，靠鼻子那头往下斜
             func shell(_ r: Float, _ rim: Float) -> SCNNode { put(sheet(32, 16) { u, v in let d = onBall(u, v / 2); return (d * r, d, v > rim ? ASH : lerp(GREY, DEEP, 0.4)) }, skin, o) }
