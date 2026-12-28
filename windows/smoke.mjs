@@ -72,12 +72,24 @@ try {
     check('能拖走，大小不变', near(c.x, b.x - 300, 4) && near(c.y, b.y - 200, 4) && c.w === b.w && c.h === b.h, JSON.stringify(c))
     check('位置记住了', near(s.x, c.x) && near(s.y, c.y), JSON.stringify(s))
 
-    // 右键菜单：往下走到「换样子」，进去选最后一个
-    const key = u.func('void __stdcall keybd_event(uint8, uint8, uint, uintptr_t)'), tap = async v => { key(v, 0, 0, 0); await sleep(40); key(v, 0, 2, 0); await sleep(250) }
-    go(c.x + 53, c.y + 60); await sleep(300); await click(8, 16); await sleep(700); shot('menu.png')
-    await tap(0x28); await tap(0x27); await tap(0x26); await tap(0x0d)
+    // 右键菜单：用鼠标点。小窗口不抢焦点，键盘按键到不了菜单
+    const RECT = koffi.struct('RECT', {l: 'int', t: 'int', r: 'int', b: 'int'}), next = u.func('void* __stdcall FindWindowExW(void*, void*, str16, str16)'), shown = u.func('int __stdcall IsWindowVisible(void*)'), rect = u.func('int __stdcall GetWindowRect(void*, _Out_ RECT*)')
+    const paper = u.func('void* __stdcall GetDC(void*)')(null), dot = koffi.load('gdi32.dll').func('uint __stdcall GetPixel(void*, int, int)')
+    /// 我们自己开着的窗口；坐标都是屏幕上的真像素。
+    const windows = () => { const all = []; for (let h = next(null, null, null, null), i = 0; h && i < 5000; h = next(null, h, null, null), i++) { const p = [0], q = {}; pid(h, p); if (p[0] === mine && shown(h) && rect(h, q) && q.r - q.l > 40 && q.b - q.t > 40) all.push({id: String(h), ...q}) } return all }
+    const fresh = old => until(() => windows().find(w => !old.some(o => o.id === w.id)), 1500), mid = w => Math.round((w.l + w.r) / 2)
+    /// 从 y 往上找到第一个鼠标一放就变色的地方，那就是最下面一项。
+    const last = async w => { const x = mid(w); for (let y = w.b - 2; y > w.t; y -= 4) { const was = dot(paper, x, y); put(x, y); await sleep(150); if (dot(paper, x, y) !== was) { put(x, y - 8); await sleep(150); return true } } return false }
+    const before = windows(); go(c.x + 53, c.y + 60); await sleep(300); await click(8, 16)
+    const menu = await fresh(before); check('点右键出菜单', menu, JSON.stringify(menu ?? before)); await sleep(300); shot('menu.png')
+    if (menu) {
+      const open = windows(); let sub   // 第一项是「换样子」，鼠标停上去会展开
+      for (let y = menu.t + 14; !sub && y < menu.t + 60; y += 8) { put(mid(menu), y); await sleep(100); put(mid(menu) + 3, y); sub = await fresh(open) }
+      await sleep(300); shot('submenu.png'); check('「换样子」能展开', sub, JSON.stringify(sub ?? open))
+      if (sub) { const hit = await last(sub); shot('last.png'); check('鼠标停在最后一项上', hit); if (hit) await click(2, 4) }
+    }
     check('右键菜单换成长毛兔', await until(async () => (await now()).skin === 3), JSON.stringify(await now()))
-    await sleep(1500); shot('rabbit.png')
+    await until(async () => (await box()).w === 256, 15000); await sleep(1500); shot('rabbit.png')   // 打包机慢，长完毛才轮得到改大小
     const d = await box(); check('兔子大一圈，身子还在原地', d.w === 256 && d.h === 216 && near(d.x + 118, c.x + 53, 3) && near(d.y + 216, c.y + 112, 3), JSON.stringify(d))
   }
 
