@@ -23,7 +23,9 @@ const reach = (f, c, d) => { let a = 0, b = 1.8; for (let i = 0; i < 18; i++) { 
 
 const HEAD = [-0.56, -0.10, 0.78], SMALL = 0.71   // 头的圆心和缩小多少；头上的东西都相对它，按没缩小的算
 // 嘴是圆墩墩两瓣，鼻头微微拱起来；两边腮帮子和下巴底下也往前鼓，把嘴围在中间
-const head = blend(0.22, ball([0, 0.02, 0], [0.68, 0.68, 0.62]), ball([0, 0.34, 0.02], [0.54, 0.56, 0.52]), ball([-0.40, -0.14, 0.14], [0.41, 0.42, 0.42]), ball([0.40, -0.14, 0.14], [0.41, 0.42, 0.42]), ball([0, -0.42, 0.14], [0.48, 0.35, 0.46]), ball([0, -0.02, 0.38], [0.20, 0.42, 0.31]), ball([-0.092, -0.40, 0.54], [0.155, 0.170, 0.25]), ball([0.092, -0.40, 0.54], [0.155, 0.170, 0.25]), ball([0, -0.28, 0.55], [0.14, 0.13, 0.21]), ball([0, -0.47, 0.44], [0.14, 0.09, 0.19]))
+const skull = blend(0.22, ball([0, 0.02, 0], [0.68, 0.68, 0.62]), ball([0, 0.34, 0.02], [0.54, 0.56, 0.52]), ball([-0.40, -0.14, 0.14], [0.41, 0.42, 0.42]), ball([0.40, -0.14, 0.14], [0.41, 0.42, 0.42]), ball([0, -0.42, 0.14], [0.48, 0.35, 0.46]), ball([0, -0.02, 0.38], [0.20, 0.42, 0.31]), ball([-0.092, -0.40, 0.54], [0.155, 0.170, 0.25]), ball([0.092, -0.40, 0.54], [0.155, 0.170, 0.25]), ball([0, -0.28, 0.55], [0.14, 0.13, 0.21]), ball([0, -0.47, 0.44], [0.14, 0.09, 0.19]))
+// 眼窝：眼睛那里稍微往里收一点
+const dent = [-1, 1].map(s => ball([s * 0.98, 0.16, 0.46], [0.46, 0.34, 0.46])), head = p => -blend(0.16, q => -skull(q), ...dent)(p)
 // 身子是一颗斜着往右后方趴的大蛋，比头宽一倍
 const body = blend(0.30, ball([0.62, -0.28, -0.62], [0.98, 0.82, 0.98]), ball([0.22, -0.40, -0.18], [0.80, 0.68, 0.72]), ball([-0.36, -0.58, 0.30], [0.48, 0.46, 0.44])), BODY = [0.30, -0.38, -0.26], BACK = [0.62, 0, -0.78]
 const inLeg = s => [HEAD[0] + s * 0.25, -1.00, 0.86], leg = s => blend(0.08, ball([HEAD[0] + s * 0.25, -0.92, 0.78], [0.165, 0.20, 0.18]), ball([HEAD[0] + s * 0.25, -1.05, 0.94], [0.170, 0.095, 0.21]))
@@ -31,13 +33,16 @@ const CHEST = [HEAD[0] + 0.02, -0.70, 0.52], chest = ball(CHEST, [0.66, 0.46, 0.
 /// 身上这一点有多黄：脖子后面一整圈是白披肩，再往后到屁股都是黄棕的，肚皮底下白。
 const tan = p => smooth(0.06, 0.18, dot(p, BACK) + 0.05 * Math.sin(p[1] * 7)) * smooth(-1.06, -0.90, p[1])
 const ears = [[[-0.34, 0.66, 0.02], [-0.60, 1.26, 0.00], [-1.02, 0.94, 0.24]], [[0.32, 0.68, 0.00], [0.52, 1.46, -0.04], [0.98, 1.22, 0.20]]]
-const EYE = reach(head, [0, -0.05, 0], norm([0.76, 0, 0.65]))     // 右眼在头上的位置：兔子的眼睛长在脑袋两侧，左眼对称
+// 右眼，左眼对称：长在脑袋两侧，比鼻子高出头高的四分之一，朝着侧面（约 70 度），正面看不到，转过头去才看得到
+const EYE = reach(head, [0, 0.15, 0], norm([0.93, 0, 0.37])), AIM = norm([0.93, 0.10, 0.34])
 /// 离眼睛多远，竖着的方向按 tall 倍算。
 const eyeward = ([x, y, z], tall = 1) => Math.hypot(Math.abs(x) - EYE[0], (y - EYE[1]) * tall, z - EYE[2])
-const PEEP = add(EYE, grad(head, EYE), 0.09)
+/// 离“眼角到鼻梁”这条斜线多远：照片里这一道是深灰的短毛，把眼睛和鼻子连起来。
+const crease = ([x, y]) => { const u = Math.abs(x) - 0.27, v = y + 0.12, t = clamp((u * 0.16 + v * 0.26) / 0.0932, 0, 1); return Math.hypot(u - 0.16 * t, v - 0.26 * t) }
+const PEEP = add(EYE, AIM, 0.09), FAR = add(EYE, AIM, 0.30), SLANT = add(EYE, [0.20, 0.09, 0.18])   // 从侧面、斜前方看眼睛，视线经过的地方；正面不用让，本来就看不到
 /// 一根毛要是挡到眼睛前面，就缩短到眼边上为止；根就在眼睛上的不要。
-function clear(pts, wide = 0.165) {
-  const i = pts.findIndex(q => Math.hypot(Math.abs(q[0]) - PEEP[0], q[1] - PEEP[1] + 0.02, q[2] - PEEP[2]) < wide)
+function clear(pts, wide = 0.185) {
+  const i = pts.findIndex(q => [PEEP, FAR, SLANT].some(e => Math.hypot(Math.abs(q[0]) - e[0], q[1] - e[1] + 0.02, q[2] - e[2]) < wide))
   if (i <= 0) return i ? pts : null
   return pts.map((_, j) => { const t = j / (pts.length - 1) * (i - 0.4), a = Math.floor(t); return lerp(pts[a], pts[a + 1], t - a) })
 }
@@ -122,7 +127,9 @@ function growHead() {
     const round = z > -0.2 ? smooth(0.0, -0.42, y) : 0; long *= 1 - 0.30 * round   // 腮帮子越往下越短一点，散到胸口上
     // 眼睛周围的毛短；眼睛正上方的也得短，不然垂下来就盖住了
     const near = smooth(0.26, 0.09, eyeward(root)), over = y > EYE[1] ? smooth(0.22, 0.08, Math.hypot(ax - EYE[0], z - EYE[2])) * smooth(0.55, 0.15, y - EYE[1]) : 0
-    long *= (1 - 0.74 * Math.max(near, over)) * (z > 0 ? 1 - 0.55 * smooth(0.36, 0.10, Math.hypot((ax - 0.35) * 1.10, (y + 0.19) * 0.80)) : 1)   // 眼圈的毛短，不然深灰拖成两道泪痕
+    long *= (1 - 0.74 * Math.max(near, over)) * (z > 0 ? 1 - 0.55 * smooth(0.30, 0.08, crease(root)) : 1)   // 眼圈的毛短，不然深灰拖成两道泪痕
+    // 眼睛前面到鼻梁这一片毛短一点
+    long *= 1 - 0.40 * smooth(EYE[2] + 0.10, EYE[2] + 0.26, z) * smooth(-0.34, -0.08, y) * smooth(0.50, 0.30, y)
     const comb = long > 0.02 ? [side * mix(mix(mix(0.55, 0.34, puff), 0.8, brow), 1.0, top), mix(mix(mix(-0.75, -0.95, puff), 0.15, brow), -0.10, top), mix(-0.30, -0.05, top)] : norm(sub(root, [0, -0.35, 0.52]))
     comb[0] = mix(comb[0], side * 0.30, round * (1 - top))
     if (beard > 0) { comb[0] = mix(comb[0], side * 1.20, beard); comb[1] = mix(comb[1], -0.38, beard); comb[2] = mix(comb[2], 0.10, beard) }
@@ -150,7 +157,7 @@ function growHead() {
     const cut = clear(pts); if (!cut) continue
     // 颜色：白脸、边上一圈浅杏、外面灰棕；每绺深浅不一，外层亮里层暗
     const white = 1 - smooth(-0.05, 0.06, s.out + wild(mix(0.07, 0.26, smooth(0.10, 0.34, y)))[0]), warm = smooth(0.20, 0.03, s.out) * smooth(0.12, 0.30, y) * (x < 0 ? 1 : 0.45), nose = snout(s.root)
-    const shade = mix(clamp(0.42 + g.tone * 0.38 + r() * 0.16 + layer * 0.14, 0, 1.1), 0.72, s.puff * 0.55), patch = z > 0 ? 0.92 * smooth(0.34, 0.06, Math.hypot((Math.abs(x) - 0.35) * 1.10, (y + 0.19) * 0.80) + wild(0.10)[0]) : 0, ring = 0.85 * smooth(0.27, 0.09, eyeward(s.root) + wild(0.08)[0])
+    const shade = mix(clamp(0.42 + g.tone * 0.38 + r() * 0.16 + layer * 0.14, 0, 1.1), 0.72, s.puff * 0.55), patch = z > 0 ? 0.48 * smooth(0.26, 0.04, crease(s.root) + wild(0.10)[0]) : 0, ring = 0.85 * smooth(0.27, 0.09, eyeward(s.root) + wild(0.08)[0])
     let color = lerp(lerp(DEEP, TAUPE, shade), lerp(GREY, ASH, shade), s.top)
     color = lerp(color, CREAM, clamp(smooth(0.34, 0.68, Math.abs(x) + wild(0.10)[0]) * smooth(0.10, -0.30, y) * 0.35 + smooth(0.06, -0.34, y + wild(0.34)[0]) * 0.92, 0, 0.90))   // 腮帮子外圈、下边越来越浅
     color = lerp(color, WHITE, (z > -0.1 ? 0.75 : 0) * smooth(-0.46, -0.62, y + wild(0.12)[0]) * smooth(0.66, 0.46, Math.abs(x)))
@@ -185,11 +192,11 @@ function growHead() {
   // 白刘海：从额头中间一小片地方扇形盖下来，厚厚一层搭在眼睛上，根上是一撮琥珀黄
   r = dice()
   for (let j = 0; j < 112; j++) {
-    const amber = j >= 90, a = (amber ? (j - 89.5) / 22 : (j * 0.618034) % 1) * 2 - 1, p = reach(head, [a * (amber ? 0.13 : 0.24), 0, 0], norm([a * 0.10, amber ? 0.62 + r() * 0.50 * (1 - 0.6 * Math.abs(a)) : 0.48 + r() * 0.22, 0.62])), n = grad(head, p)
-    const d = norm([a * 1.05, amber ? -0.10 : -0.30, 0.60]), long = amber ? 0.16 + r() * 0.16 : 0.55 + r() * 0.24 - 0.12 * Math.abs(a), tone = r(), bend = wild(0.45), turn = r() * 6.28, high = (amber ? 0.13 : 0.08) + r() * 0.12
-    const g = fall(add(p, n, 0.03), d, long, {steps: 7, drop: 0.15, pull: [a * 0.09, 0, 0], skin: head, off: high, bend, turn})
+    const amber = j >= 90, a = (amber ? (j - 89.5) / 22 : (j * 0.618034) % 1) * 2 - 1, p = reach(head, [a * (amber ? 0.13 : 0.20), 0, 0], norm([a * 0.10, amber ? 0.62 + r() * 0.50 * (1 - 0.6 * Math.abs(a)) : 0.48 + r() * 0.22, 0.62])), n = grad(head, p)
+    const d = norm([a * (amber ? 0.95 : 0.48), amber ? -0.10 : -0.30, 0.60]), long = amber ? 0.16 + r() * 0.16 : 0.48 + r() * 0.22 - 0.12 * Math.abs(a), tone = r(), bend = wild(0.45), turn = r() * 6.28, high = (amber ? 0.13 : 0.08) + r() * 0.12
+    const g = fall(add(p, n, 0.03), d, long, {steps: 7, drop: 0.15, pull: [a * 0.03, 0, 0], skin: head, off: high, bend, turn})
     for (let i = 0; i < 44; i++) {
-      const q = add(p, wild(0.09)), h = fall(q, norm(add(d, wild(0.34))), long * (0.55 + r() * 0.55), {steps: 7, drop: 0.15, pull: [a * 0.09, 0, 0], skin: head, off: high * (0.6 + 0.5 * r()), bend: add(bend, wild(0.45)), turn}), shade = r()
+      const q = add(p, wild(0.09)), h = fall(q, norm(add(d, wild(0.34))), long * (0.55 + r() * 0.55), {steps: 7, drop: 0.15, pull: [a * 0.03, 0, 0], skin: head, off: high * (0.6 + 0.5 * r()), bend: add(bend, wild(0.45)), turn}), shade = r()
       const pts = clear(h.pts.map((b, k) => lerp(b, g.pts[k], 0.52 * (k / 7) ** 0.9)), 0.135)   // 刘海可以搭到一点眼睛上沿
       if (pts) coat.strand(pts, h.lit, {wide: 0.0046 * (0.75 + r() * 0.5), color: amber ? lerp(AMBER, tone > 0.5 ? TAUPE : DEEP, clamp(0.25 + tone * 0.45 + shade * 0.4, 0, 1)) : lerp(CREAM, WHITE, clamp(tone * 0.7 + shade * 0.5, 0, 1)), ao: 0.84 + 0.10 * tone + 0.08 * shade, loose: 0.7})
     }
@@ -203,7 +210,8 @@ function growHead() {
       const bend = wild(0.7), turn = r() * 6.28, g = fall(a.p, norm(add(d0, wild(0.5))), long, {steps: 8, drop, bend, turn})
       for (let i = 0; i < 52; i++) {
         const b = ear(e, clamp(t + (r() - 0.5) * 0.09, 0, 1), rim ? s * (0.92 + r() * 0.12) : clamp(s + (r() - 0.5) * 0.3, -1, 1)), h = fall(b.p, norm(add(d0, wild(0.60))), long * (0.38 + r() * 0.85), {steps: 8, drop, bend: add(bend, wild(0.4)), turn}), shade = r()
-        coat.strand(h.pts.map((q, k) => lerp(q, add(g.pts[k], sub(b.p, a.p), 0.35), 0.55 * k / 8)), [norm([b.p[0] * 0.4, 0.5, 0.75])], {wide: 0.0046 * (0.75 + r() * 0.5), color: lerp(lerp(GREY, DEEP, 0.5), lerp(ASH, TAUPE, 0.5), clamp(0.35 + tone * 0.5 + shade * 0.25, 0, 1.15)), ao: rim ? 0.78 + 0.22 * shade : 0.6})
+        const pts = clear(h.pts.map((q, k) => lerp(q, add(g.pts[k], sub(b.p, a.p), 0.35), 0.55 * k / 8)))   // 穗子也别糊住眼睛
+        if (pts) coat.strand(pts, [norm([b.p[0] * 0.4, 0.5, 0.75])], {wide: 0.0046 * (0.75 + r() * 0.5), color: lerp(lerp(GREY, DEEP, 0.5), lerp(ASH, TAUPE, 0.5), clamp(0.35 + tone * 0.5 + shade * 0.25, 0, 1.15)), ao: rim ? 0.78 + 0.22 * shade : 0.6})
       }
     }
     for (let i = 0; i < 46; i++) {   // 耳朵里斜过去的几根长毛
@@ -278,7 +286,7 @@ const light = `
   }`
 
 /// 睡眼惺忪地睁着多少。
-const LID = -0.10
+const LID = -0.80
 
 export class Rabbit {
   constructor(shared) {
@@ -323,14 +331,18 @@ export class Rabbit {
     place(growHead(), fur, this.head)
     place(hide(head, [0, 0, 0], q => q[2] > 0.05 && Math.abs(q[0]) < mask(q[1]) + 0.01 ? lerp(WHITE, PINK, snout(q) * 0.85) : eyeward(q) < 0.20 ? GREY : q[1] > 0.30 && q[2] > 0 ? TAUPE : lerp(lerp(DEEP, TAUPE, 0.4), CREAM, smooth(-0.35, -0.55, q[1]))), skin, this.head)
     for (const e of ears) place(earHide(e), skin, this.head)
-    // 眼睛：深色的珠子，上面一片眼皮，边上一道深色的睫毛，平时半搭着
+    // 眼睛：近乎黑的珠子，上下两片深灰眼皮，边上一圈浅灰
     this.lids = []
     for (const s of [-1, 1]) {
-      const at = [s * EYE[0], EYE[1], EYE[2]], n = grad(head, at), o = new THREE.Group(), lid = new THREE.SphereGeometry(0.116, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2)
-      o.position.set(...add(at, n, -0.046)); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...n)); this.head.add(o)
-      place(new THREE.SphereGeometry(0.108, 40, 28), shared.iris(this.look, 0.35), o)
-      lid.setAttribute('paint', new THREE.BufferAttribute(new Float32Array(Array.from({length: lid.attributes.position.count}, (_, i) => Math.trunc(i / 33) / 16 > 0.86 ? INNER.map(c => c * 0.5) : lerp(DEEP, TAUPE, 0.15)).flat()), 3))
-      const m = place(lid, skin, o); m.rotation.order = 'ZYX'; m.rotation.z = s * -0.05; this.lids.push(m)
+      const at = [s * EYE[0], EYE[1], EYE[2]], n = [s * AIM[0], AIM[1], AIM[2]], o = new THREE.Group(), shell = (r, rim) => {
+        const g = new THREE.SphereGeometry(r, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2)
+        g.setAttribute('paint', new THREE.BufferAttribute(new Float32Array(Array.from({length: g.attributes.position.count}, (_, i) => Math.trunc(i / 33) / 16 > rim ? ASH : lerp(GREY, DEEP, 0.4)).flat()), 3)); return g
+      }
+      o.position.set(...add(at, n, 0.005)); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...n)); this.head.add(o)
+      place(new THREE.SphereGeometry(0.120, 40, 28), shared.iris(this.look, 0.18), o)
+      // 杏仁眼：上下两片眼皮，靠鼻子那头往下斜
+      const m = place(shell(0.128, 0.90), skin, o), low = place(shell(0.126, 0.84), skin, o)
+      m.rotation.order = low.rotation.order = 'ZYX'; m.rotation.z = s * 0.22; low.rotation.z = s * 0.36 + Math.PI; low.rotation.x = -0.72; this.lids.push(m)
     }
     this.shade = shared.shade(); this.shade.scale.set(1.60, 1.60, 1); this.shade.position.set(0.30, -1.13, -0.15)
     this.head.position.set(...HEAD); this.head.scale.setScalar(SMALL); this.scene.add(this.shade, this.body, this.head)
@@ -347,7 +359,8 @@ export class Rabbit {
     this.look.push.value = this.lag; this.look.time.value = s; this.look.gaze.value.set(...this.eyes)
     this.body.scale.set(1 + breath * 0.006, 1 + breath * 0.010, 1 + breath * 0.006)
     this.head.position.set(HEAD[0] + this.turn[0] * 0.06, HEAD[1] + breath * 0.010 + this.turn[1] * 0.03, HEAD[2])
-    this.head.rotation.set(-this.turn[1] * 0.32 - 0.12, this.turn[0] * 0.52 + 0.10, roll - 0.11 - this.turn[0] * 0.05)
+    this.head.rotation.set(-this.turn[1] * (this.turn[1] > 0 ? 0.32 : 0.16) - 0.14,   // 低头少低一点，不然只看得见头顶
+       this.turn[0] * 0.52 + 0.10, roll - 0.11 - this.turn[0] * 0.05)
     for (const i of [0, 1]) {
       const to = wink[i] || blink ? 0.95 : LID - this.eyes[1] * 0.22
       this.close[i] += (to - this.close[i]) * Math.min(1, dt * 26); this.lids[i].rotation.x = this.close[i]
