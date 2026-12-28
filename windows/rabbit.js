@@ -11,7 +11,7 @@ const curve = (table, x) => { for (let i = 1; i < table.length; i++) if (x < tab
 
 // 颜色是从照片上量的，稍微提亮一点，光打上去才对得上
 const lin = h => [h >> 16, h >> 8, h].map(v => { const c = (v & 255) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 })
-const TAUPE = lin(0xd2c2b1), DEEP = lin(0xab9685), WHITE = lin(0xf8f2e6), CREAM = lin(0xe6d8c9), PEACH = lin(0xe8cfae), PINK = lin(0xeab9b0), SEAM = lin(0xa86a68), GREY = lin(0x7d736d), ASH = lin(0xb3aaa2), TAN = lin(0xc8ae94), UMBER = lin(0x9e846a), INNER = lin(0x54443b)
+const TAUPE = lin(0xb8a693), DEEP = lin(0x87776a), WHITE = lin(0xfaf5ec), CREAM = lin(0xe2d6c8), PEACH = lin(0xd9bd9a), PINK = lin(0xecc0b8), SEAM = lin(0xa8706c), GREY = lin(0x6c635d), ASH = lin(0xa0958b), TAN = lin(0xb49c80), UMBER = lin(0x806d59), INNER = lin(0x4a3d36)
 
 // MARK: 形状：几个椭球揉在一起
 
@@ -22,8 +22,8 @@ const grad = (f, p) => { const e = 0.004, d = f(p); return norm([f([p[0] + e, p[
 const reach = (f, c, d) => { let a = 0, b = 1.8; for (let i = 0; i < 18; i++) { const m = (a + b) / 2; f(add(c, d, m)) < 0 ? a = m : b = m } return add(c, d, (a + b) / 2) }
 
 const HEAD = [-0.56, -0.10, 0.78], SMALL = 0.71   // 头的圆心和缩小多少；头上的东西都相对它，按没缩小的算
-// 嘴只比脸鼓出来一点点；两边腮帮子和下巴底下也往前鼓，把嘴围在中间
-const head = blend(0.22, ball([0, 0, 0], [0.74, 0.68, 0.62]), ball([0, 0.28, 0.02], [0.58, 0.54, 0.52]), ball([-0.50, -0.20, 0.12], [0.42, 0.44, 0.42]), ball([0.50, -0.20, 0.12], [0.42, 0.44, 0.42]), ball([0, -0.62, 0.12], [0.66, 0.46, 0.48]), ball([0, -0.02, 0.36], [0.22, 0.44, 0.30]), ball([-0.125, -0.36, 0.45], [0.190, 0.190, 0.23]), ball([0.125, -0.36, 0.45], [0.190, 0.190, 0.23]), ball([0, -0.48, 0.42], [0.17, 0.10, 0.19]))
+// 嘴是圆墩墩两瓣，鼻头微微拱起来；两边腮帮子和下巴底下也往前鼓，把嘴围在中间
+const head = blend(0.22, ball([0, 0, 0], [0.74, 0.68, 0.62]), ball([0, 0.28, 0.02], [0.58, 0.54, 0.52]), ball([-0.50, -0.20, 0.12], [0.42, 0.44, 0.42]), ball([0.50, -0.20, 0.12], [0.42, 0.44, 0.42]), ball([0, -0.62, 0.12], [0.66, 0.46, 0.48]), ball([0, 0.00, 0.38], [0.21, 0.42, 0.31]), ball([-0.115, -0.40, 0.54], [0.185, 0.205, 0.27]), ball([0.115, -0.40, 0.54], [0.185, 0.205, 0.27]), ball([0, -0.25, 0.55], [0.15, 0.14, 0.22]), ball([0, -0.48, 0.42], [0.17, 0.10, 0.19]))
 // 身子是一颗斜着往右后方趴的大蛋，比头宽一倍
 const body = blend(0.30, ball([0.62, -0.28, -0.62], [0.98, 0.82, 0.98]), ball([0.22, -0.40, -0.18], [0.80, 0.68, 0.72]), ball([-0.36, -0.58, 0.30], [0.48, 0.46, 0.44])), BODY = [0.30, -0.38, -0.26], BACK = [0.62, 0, -0.78]
 const inLeg = s => [HEAD[0] + s * 0.18, -1.00, 0.86], leg = s => blend(0.08, ball([HEAD[0] + s * 0.18, -0.92, 0.78], [0.145, 0.20, 0.17]), ball([HEAD[0] + s * 0.18, -1.05, 0.94], [0.140, 0.080, 0.19]))
@@ -93,10 +93,10 @@ function fall(p, d, long, {steps = 6, drop, pull = [0, 0, 0], skin, off = 0.02, 
 }
 
 /// 白脸在这个高度有多宽：鼻梁是一条窄窄的直带子，到眼睛上面往两边撇开成两道白眉毛，嘴那里宽一点，下巴收住。
-const mask = y => curve([[-0.63, -0.12], [-0.585, 0.10], [-0.53, 0.20], [-0.44, 0.255], [-0.34, 0.255], [-0.22, 0.21], [-0.06, 0.185], [0.10, 0.185], [0.20, 0.25], [0.30, 0.43], [0.40, 0.41], [0.52, 0.14], [0.62, -0.12]], y)
+const mask = y => curve([[-0.70, -0.12], [-0.655, 0.12], [-0.59, 0.21], [-0.50, 0.265], [-0.40, 0.275], [-0.29, 0.245], [-0.17, 0.185], [-0.02, 0.165], [0.10, 0.18], [0.20, 0.25], [0.30, 0.43], [0.40, 0.41], [0.52, 0.14], [0.62, -0.12]], y)
 
 /// 鼻头有多粉。
-const snout = ([x, y, z]) => smooth(0.150, 0.03, Math.hypot(x * 1.15, (y + 0.315) * 1.25)) * (z > 0.5 ? 0.70 : 0)
+const snout = ([x, y, z]) => smooth(0.150, 0.03, Math.hypot(x * 1.15, (y + 0.255) * 1.25)) * (z > 0.5 ? 0.70 : 0)
 
 function growHead() {
   let r = dice()
@@ -107,8 +107,8 @@ function growHead() {
     const root = reach(head, [0, 0, 0], dir), n = grad(head, root), [x, y, z] = root, ax = Math.abs(x), out = z > 0.05 || y < -0.45 ? ax - mask(y) : 1
     let long = smooth(-0.01, 0.24, out), brow = z > 0 ? smooth(0.12, 0.34, y) * smooth(0.03, 0.22, ax) * (1 - smooth(-0.01, 0.24, out)) : 0, top = smooth(0.50, 0.72, y), side = Math.sign(x) * smooth(0, 0.16, ax), puff = smooth(0.38, 0.66, ax) * (1 - top)
     const beard = z > 0.2 ? smooth(0.14, 0.27, ax) * smooth(-0.07, -0.23, y) * smooth(-0.59, -0.49, y) * (1 - smooth(0.02, 0.10, out)) : 0   // 嘴两边那两撇
-    long = Math.max(long, brow * 0.55, beard * 0.20)
-    const bare = z > 0 ? smooth(-0.34, -0.50, y) * smooth(0.64, 0.40, ax) : 0; long = Math.min(long, mix(1, 0.17, bare))   // 下巴底下只有一层短绒
+    long = Math.max(long, brow * 0.42 * smooth(0.48, 0.34, y), beard * 0.20)
+    const bare = z > 0 ? smooth(-0.40, -0.56, y) * smooth(0.64, 0.40, ax) : 0; long = Math.min(long, mix(1, 0.17, bare))   // 下巴底下只有一层短绒
     const near = z > 0 ? smooth(0.24, 0.08, Math.hypot(ax - EYE[0] - 0.02, y - EYE[1] + 0.01)) : 0; long *= (1 - near * 0.74) * (z > 0 ? 1 - 0.55 * smooth(0.36, 0.10, Math.hypot((ax - 0.37) * 1.10, (y + 0.13) * 0.72)) : 1)   // 眼圈的毛短，不然深灰拖成两道泪痕
     const comb = long > 0.02 ? [side * mix(mix(mix(0.55, 0.34, puff), 0.8, brow), 1.0, top), mix(mix(mix(-0.75, -0.95, puff), 0.15, brow), -0.10, top), mix(-0.30, -0.05, top)] : norm(sub(root, [0, -0.31, 0.52]))
     if (beard > 0) { comb[0] = mix(comb[0], side * 1.20, beard); comb[1] = mix(comb[1], -0.38, beard); comb[2] = mix(comb[2], 0.10, beard) }
@@ -125,7 +125,7 @@ function growHead() {
   }
   for (let i = 0; i < count; i++) {
     const dir = norm(add(on(i, count), wild(0.02))), s = plan(dir), [x, y, z] = s.root
-    if (z < -0.42 || Math.hypot(Math.abs(x) - EYE[0], (y - EYE[1] + 0.02) * 1.5) < 0.104 && z > 0) continue
+    if (z < -0.42 || y < -0.6 && s.n[1] < -0.72 || Math.hypot(Math.abs(x) - EYE[0], (y - EYE[1] + 0.02) * 1.5) < 0.112 && z > 0) continue
     let best = 0, near = -2
     const c = Math.trunc((1 - dir[1]) / 2 * locks)
     for (let k = Math.max(0, c - 70); k < Math.min(locks, c + 70); k++) { const d = dot(lead[k].at, dir); if (d > near) { near = d; best = k } }
@@ -137,19 +137,21 @@ function growHead() {
     const white = 1 - smooth(-0.05, 0.06, s.out + wild(mix(0.07, 0.26, smooth(0.10, 0.34, y)))[0]), warm = smooth(0.20, 0.03, s.out) * smooth(0.12, 0.30, y) * (x < 0 ? 1 : 0.45), nose = snout(s.root)
     const shade = mix(clamp(0.42 + g.tone * 0.38 + r() * 0.16 + layer * 0.14, 0, 1.1), 0.72, s.puff * 0.55), patch = z > 0 ? 0.92 * smooth(0.34, 0.06, Math.hypot((Math.abs(x) - 0.37) * 1.10, (y + 0.13) * 0.72) + wild(0.10)[0]) : 0
     let color = lerp(lerp(DEEP, TAUPE, shade), lerp(GREY, ASH, shade), s.top)
-    color = lerp(color, CREAM, clamp(smooth(0.34, 0.68, Math.abs(x) + wild(0.10)[0]) * smooth(0.40, 0.05, y) * 0.80 + smooth(0.02, -0.38, y + wild(0.12)[0]) * 0.80, 0, 0.90))   // 腮帮子外圈、下边越来越浅
+    color = lerp(color, CREAM, clamp(smooth(0.34, 0.68, Math.abs(x) + wild(0.10)[0]) * smooth(0.10, -0.30, y) * 0.35 + smooth(-0.22, -0.56, y + wild(0.12)[0]) * 0.85, 0, 0.90))   // 腮帮子外圈、下边越来越浅
     color = lerp(color, lerp(GREY, ASH, shade * 0.35), patch)   // 眼睛埋在一块深灰里
     color = lerp(lerp(color, PEACH, warm * 0.75), WHITE, white); color = lerp(color, PINK, nose * 0.85)
-    const tuck = z > 0.2 ? smooth(0.16, 0.02, s.out) * smooth(-0.40, -0.54, y) * (1 - white) * 0.30 : 0   // 嘴底下背光
-    const chin = z > 0 ? 0.8 * smooth(-0.46, -0.62, y) : 0
-    coat.strand(pts, chin > 0 ? lit.map(l => norm(lerp(l, [l[0] * 0.5, 0.25, 0.9], chin))) : lit, {wide: mix(0.0070, 0.0050 - 0.0014 * s.puff, s.long) * (0.75 + r() * 0.5), color, ao: mix(1, mix(0.86, 1, layer), s.long) * (1 - tuck), loose: s.long * (0.9 - 0.5 * s.top) + 0.05})
+    const tuck = z > 0.2 ? smooth(0.16, 0.02, s.out) * smooth(-0.46, -0.60, y) * (1 - white) * 0.38 : 0   // 嘴底下背光
+    // 嘴的圆鼓靠明暗：往下、往两边转过去的地方暗一点，两瓣中间一道浅沟
+    const form = z > 0.2 ? white * smooth(-0.05, -0.25, y) * (0.22 * smooth(-0.10, -0.80, s.n[1]) + 0.20 * smooth(0.50, 0.95, Math.abs(s.n[0])) + 0.16 * smooth(0.06, 0.0, Math.abs(x)) * smooth(-0.36, -0.42, y)) : 0
+    const chin = z > -0.42 ? 0.8 * smooth(-0.46, -0.62, y) : 0
+    coat.strand(pts, chin > 0 ? lit.map(l => norm(lerp(l, [l[0] * 0.5, 0.25, 0.9], chin))) : lit, {wide: mix(0.0070, 0.0050 - 0.0014 * s.puff, s.long) * (0.75 + r() * 0.5), color, ao: mix(1, mix(0.86, 1, layer), s.long) * (1 - tuck) * (1 - form), loose: s.long * (0.9 - 0.5 * s.top) + 0.05})
   }
   // 鼻缝：一个宽 V 接一道竖线，浮在短毛上面。嘴缝埋在毛里，看不见
   const line = (pts, wide, color) => { const p = pts.map(([x, y]) => { const q = reach(head, [0, y, 0], norm([x, 0, 0.8])); return add(q, grad(head, q), 0.082) }); for (const w of [0, 0.004, -0.004]) coat.strand(p.map(q => add(q, [0, w, 0])), p.map(() => [0, 0.3, 0.95]), {wide, color, loose: 0, taper: 0.6}) }
-  for (const s of [-1, 1]) { line([[0, -0.392], [s * 0.036, -0.378], [s * 0.076, -0.350], [s * 0.112, -0.318]], 0.0085, lerp(SEAM, PINK, 0.30)) }
-  line([[0, -0.384], [0, -0.410], [0, -0.438], [0, -0.470]], 0.0150, SEAM)
+  for (const s of [-1, 1]) { line([[0, -0.338], [s * 0.034, -0.322], [s * 0.070, -0.294], [s * 0.100, -0.258]], 0.0075, lerp(SEAM, PINK, 0.50)) }
+  line([[0, -0.330], [0, -0.358], [0, -0.390], [0, -0.424]], 0.0130, lerp(SEAM, PINK, 0.15))
   // 胡子
-  for (let i = 0; i < 16; i++) { const s = i % 2 ? 1 : -1, k = i >> 1, p = reach(head, [s * 0.16, -0.36 - k * 0.014, 0.4], norm([s * 0.75, 0, 0.6])); coat.strand(fall(add(p, grad(head, p), 0.10), norm([s, 0.25 - k * 0.09, 0.55]), 0.50 + r() * 0.25, {drop: 0.05}).pts, [[0, 0.6, 0.8]], {wide: 0.0022, color: WHITE, loose: 0.4}) }
+  for (let i = 0; i < 16; i++) { const s = i % 2 ? 1 : -1, k = i >> 1, p = reach(head, [s * 0.16, -0.37 - k * 0.014, 0.4], norm([s * 0.75, 0, 0.6])); coat.strand(fall(add(p, grad(head, p), 0.14), norm([s, 0.25 - k * 0.09, 0.55]), 0.50 + r() * 0.25, {drop: 0.05}).pts, [[0, 0.6, 0.8]], {wide: 0.0022, color: WHITE, loose: 0.4}) }
   // 头顶那撮：从中间分开，贴着头往两边趴下去，三成搭到脑门前面。随机数重新起头：前面差一根毛，后面就全错开了，两个版本会长得不一样
   r = dice()
   for (let j = 0; j < 64; j++) {
@@ -159,7 +161,7 @@ function growHead() {
     if (front) d = norm([d[0] * 0.8, 0.45, 0.8])
     const g = fall(p, d, long, {steps: 8, drop: 0.20 + r() * 0.16, pull, skin: head, off: 0.07, bend, turn})
     for (let i = 0; i < 62; i++) {
-      const q = add(p, wild(0.10)), h = fall(q, norm(add(d, wild(0.35))), long * (0.55 + r() * 0.65), {steps: 8, drop: 0.28, pull, skin: head, off: 0.05 + 0.05 * r(), bend: add(bend, wild(0.5)), turn})
+      const q = add(p, wild(0.10)), h = fall(q, norm(add(d, wild(0.24))), long * (0.55 + r() * 0.65), {steps: 8, drop: 0.28, pull, skin: head, off: 0.05 + 0.05 * r(), bend: add(bend, wild(0.5)), turn})
       const pts = h.pts.map((a, k) => lerp(a, g.pts[k], 0.60 * (k / 8) ** 0.8)), shade = r()
       coat.strand(pts, h.lit, {wide: 0.0046 * (0.75 + r() * 0.5), color: lerp(GREY, lerp(ASH, TAUPE, 0.4), clamp(0.35 + tone * 0.50 + shade * 0.2, 0, 1.1)), ao: 0.72 + 0.28 * shade})
     }
@@ -200,10 +202,10 @@ function growBody() {
     let best = 0, near = -2
     const b = Math.trunc((1 - dir[1]) / 2 * locks)
     for (let k = Math.max(0, b - 48); k < Math.min(locks, b + 48); k++) { const d = dot(lead[k].at, dir); if (d > near) { near = d; best = k } }
-    const g = lead[best], layer = r(), d = norm(add(add(add(n, [0.40, -0.35, -0.42]), g.lean, 0.50), wild(0.9)))
-    const h = fall(root, d, mix(0.36, 0.25, brown) * g.long * (0.55 + r() * 0.65), {steps: 4, drop: 0.17, skin: body, off: 0.01 + layer * 0.08, bend: add(g.bend, wild(1.0)), turn: g.turn})
+    const g = lead[best], layer = r(), d = norm(add(add(add([0.62, -0.42, -0.62], n, 0.62), g.lean, 0.42), wild(0.55)))
+    const h = fall(root, d, mix(0.46, 0.44, brown) * g.long * (0.55 + r() * 0.65), {steps: 5, drop: 0.14, skin: body, off: 0.01 + layer * 0.10, bend: add(lerp([0, 0, 0], g.bend, 0.6), wild(0.5)), turn: g.turn})
     for (const q of h.pts) q[1] = Math.max(q[1], -1.12 + 0.02 * r())
-    coat.strand(h.pts, h.lit, {wide: 0.0044 * (0.75 + r() * 0.5), color: lerp(lerp(CREAM, WHITE, clamp(0.25 + g.tone * 0.4 + r() * 0.5, 0, 1)), lerp(UMBER, TAN, clamp(g.tone * 0.6 + r() * 0.5, 0, 1.1)), brown), ao: mix(0.86, 1, layer), loose: 0.45})
+    coat.strand(h.pts, h.lit, {wide: 0.0038 * (0.75 + r() * 0.5), color: lerp(lerp(CREAM, WHITE, clamp(0.25 + g.tone * 0.4 + r() * 0.5, 0, 1)), lerp(UMBER, TAN, clamp(g.tone * 0.6 + r() * 0.5, 0, 1.1)), brown), ao: mix(0.86, 1, layer), loose: 0.45})
   }
   for (const s of [-1, 1]) for (let i = 0; i < 3200; i++) {
     const f = leg(s), p = reach(f, inLeg(s), norm(add(on(i, 3200), wild(0.05)))), n = grad(f, p)
@@ -241,7 +243,7 @@ const light = `
   }`
 
 /// 睡眼惺忪地睁着多少。
-const LID = -0.32
+const LID = -0.10
 
 export class Rabbit {
   constructor(shared) {
@@ -289,7 +291,7 @@ export class Rabbit {
     this.lids = []
     for (const s of [-1, 1]) {
       const at = reach(head, [0, EYE[1], 0], norm([s * EYE[0], 0, 0.50])), n = grad(head, at), o = new THREE.Group(), lid = new THREE.SphereGeometry(0.116, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2)
-      o.position.set(...add(at, n, -0.042)); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...n)); this.head.add(o)
+      o.position.set(...add(at, n, -0.046)); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...n)); this.head.add(o)
       place(new THREE.SphereGeometry(0.108, 40, 28), shared.iris(this.look, 0.35), o)
       lid.setAttribute('paint', new THREE.BufferAttribute(new Float32Array(Array.from({length: lid.attributes.position.count}, (_, i) => Math.trunc(i / 33) / 16 > 0.86 ? INNER.map(c => c * 0.5) : lerp(DEEP, TAUPE, 0.15)).flat()), 3))
       const m = place(lid, skin, o); m.rotation.order = 'ZYX'; m.rotation.z = s * -0.05; this.lids.push(m)
@@ -309,7 +311,7 @@ export class Rabbit {
     this.look.push.value = this.lag; this.look.time.value = s; this.look.gaze.value.set(...this.eyes)
     this.body.scale.set(1 + breath * 0.006, 1 + breath * 0.010, 1 + breath * 0.006)
     this.head.position.set(HEAD[0] + this.turn[0] * 0.06, HEAD[1] + breath * 0.010 + this.turn[1] * 0.03, HEAD[2])
-    this.head.rotation.set(-this.turn[1] * 0.32 + 0.04, this.turn[0] * 0.52 + 0.10, roll - 0.11 - this.turn[0] * 0.05)
+    this.head.rotation.set(-this.turn[1] * 0.32 - 0.12, this.turn[0] * 0.52 + 0.10, roll - 0.11 - this.turn[0] * 0.05)
     for (const i of [0, 1]) {
       const to = wink[i] || blink ? 0.95 : LID - this.eyes[1] * 0.22
       this.close[i] += (to - this.close[i]) * Math.min(1, dt * 26); this.lids[i].rotation.x = this.close[i]
