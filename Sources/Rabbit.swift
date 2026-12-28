@@ -180,7 +180,7 @@ private func growHead() -> SCNGeometry {
         let x = (r.roll() - 0.5) * 0.66, z = 0.06 + r.roll() * 0.32, p = head.reach(V3(x, 0, z), V3(0, 1, 0)), s = sign(x + (r.roll() - 0.5) * 0.25)
         let a = r.roll(), b = r.roll(), c = r.roll()
         var d = unit(V3(s * (0.60 + a * 0.7), 0.12 + b * 0.28, (c - 0.35) * 1.0))
-        let long = (0.46 + pow(r.roll(), 1.5) * 0.60) * (j % 10 > 6 ? 0.50 : 1), tone = r.roll(), bend = r.wild(0.45), turn = r.roll() * 6.28, front = j % 10 > 6, pull = V3(s * 0.05, 0, front ? 0.07 : 0.03)
+        let long = (0.46 + pow(r.roll(), 1.5) * 0.60) * (j % 10 > 6 ? 0.32 : 1), tone = r.roll(), bend = r.wild(0.45), turn = r.roll() * 6.28, front = j % 10 > 6, pull = V3(s * 0.05, 0, front ? 0.07 : 0.03)
         if front { d = unit(V3(d.x * 0.8, 0.45, 0.8)) }
         let g = fall(p, d, long, steps: 8, drop: 0.20 + r.roll() * 0.16, pull: pull, skin: head, off: 0.07, bend: bend, turn: turn).pts
         for _ in 0..<62 {
@@ -191,10 +191,10 @@ private func growHead() -> SCNGeometry {
     }
     // 白刘海：从额头中间一小片地方扇形盖下来，厚厚一层搭在眼睛上，根上是一撮琥珀黄
     r = Dice()
-    for j in 0..<112 {
-        let amber = j >= 90, a = Float(amber ? (Double(j) - 89.5) / 22 : (Double(j) * 0.618034).truncatingRemainder(dividingBy: 1)) * 2 - 1, up: Float = amber ? 0.56 + r.roll() * 0.44 * (1 - 0.6 * abs(a)) : 0.42 + r.roll() * 0.20
-        let p = head.reach(V3(a * (amber ? 0.13 : 0.20), 0, 0), unit(V3(a * 0.10, up, 0.74))), n = head.grad(p), d = unit(V3(a * (amber ? 0.95 : 0.48), amber ? -0.25 : -0.75, amber ? 0.50 : 0.30)), pull = V3(a * 0.03, 0, 0)
-        let long = amber ? 0.16 + r.roll() * 0.16 : 0.48 + r.roll() * 0.22 - 0.12 * abs(a), tone = r.roll(), bend = r.wild(0.45), turn = r.roll() * 6.28, high = amber ? 0.07 + r.roll() * 0.08 : 0.025 + r.roll() * 0.055
+    for j in 0..<132 {
+        let amber = j >= 110, a = Float(amber ? (Double(j) - 109.5) / 22 : (Double(j) * 0.618034).truncatingRemainder(dividingBy: 1)) * 2 - 1, up: Float = amber ? 0.56 + r.roll() * 0.44 * (1 - 0.6 * abs(a)) : 0.42 + r.roll() * 0.20
+        let p = head.reach(V3(a * (amber ? 0.17 : 0.30), 0, 0), unit(V3(a * 0.10, up, 0.74))), n = head.grad(p), d = unit(V3(a * (amber ? 1.05 : 0.95), amber ? -0.25 : -0.75, amber ? 0.50 : 0.30)), pull = V3(a * 0.07, 0, 0)
+        let long = amber ? 0.16 + r.roll() * 0.16 : 0.48 + r.roll() * 0.22 - 0.12 * abs(a), tone = r.roll(), bend = r.wild(0.45), turn = r.roll() * 6.28, high = amber ? 0.07 + r.roll() * 0.08 : 0.03 + 0.09 * abs(a) + r.roll() * 0.055
         let g = fall(p + n * 0.03, d, long, steps: 7, drop: 0.15, pull: pull, skin: head, off: high, bend: bend, turn: turn).pts
         for _ in 0..<44 {
             let q = p + r.wild(0.09), e = unit(d + r.wild(0.34)), k = long * (0.55 + r.roll() * 0.55), h = fall(q, e, k, steps: 7, drop: 0.15, pull: pull, skin: head, off: high * (0.6 + 0.5 * r.roll()), bend: bend + r.wild(0.45), turn: turn), shade = r.roll()

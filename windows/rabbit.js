@@ -179,7 +179,7 @@ function growHead() {
   for (let j = 0; j < 64; j++) {
     const x = (r() - 0.5) * 0.66, z = 0.06 + r() * 0.32, p = reach(head, [x, 0, z], [0, 1, 0]), s = Math.sign(x + (r() - 0.5) * 0.25)
     let d = norm([s * (0.60 + r() * 0.7), 0.12 + r() * 0.28, (r() - 0.35) * 1.0])
-    const long = (0.46 + r() ** 1.5 * 0.60) * (j % 10 > 6 ? 0.50 : 1), tone = r(), bend = wild(0.45), turn = r() * 6.28, front = j % 10 > 6, pull = [s * 0.05, 0, front ? 0.07 : 0.03]
+    const long = (0.46 + r() ** 1.5 * 0.60) * (j % 10 > 6 ? 0.32 : 1), tone = r(), bend = wild(0.45), turn = r() * 6.28, front = j % 10 > 6, pull = [s * 0.05, 0, front ? 0.07 : 0.03]
     if (front) d = norm([d[0] * 0.8, 0.45, 0.8])
     const g = fall(p, d, long, {steps: 8, drop: 0.20 + r() * 0.16, pull, skin: head, off: 0.07, bend, turn})
     for (let i = 0; i < 62; i++) {
@@ -191,12 +191,12 @@ function growHead() {
   }
   // 白刘海：从额头中间一小片地方扇形盖下来，厚厚一层搭在眼睛上，根上是一撮琥珀黄
   r = dice()
-  for (let j = 0; j < 112; j++) {
-    const amber = j >= 90, a = (amber ? (j - 89.5) / 22 : (j * 0.618034) % 1) * 2 - 1, p = reach(head, [a * (amber ? 0.13 : 0.20), 0, 0], norm([a * 0.10, amber ? 0.56 + r() * 0.44 * (1 - 0.6 * Math.abs(a)) : 0.42 + r() * 0.20, 0.74])), n = grad(head, p)
-    const d = norm([a * (amber ? 0.95 : 0.48), amber ? -0.25 : -0.75, amber ? 0.50 : 0.30]), long = amber ? 0.16 + r() * 0.16 : 0.48 + r() * 0.22 - 0.12 * Math.abs(a), tone = r(), bend = wild(0.45), turn = r() * 6.28, high = amber ? 0.07 + r() * 0.08 : 0.025 + r() * 0.055
-    const g = fall(add(p, n, 0.03), d, long, {steps: 7, drop: 0.15, pull: [a * 0.03, 0, 0], skin: head, off: high, bend, turn})
+  for (let j = 0; j < 132; j++) {
+    const amber = j >= 110, a = (amber ? (j - 109.5) / 22 : (j * 0.618034) % 1) * 2 - 1, p = reach(head, [a * (amber ? 0.17 : 0.30), 0, 0], norm([a * 0.10, amber ? 0.56 + r() * 0.44 * (1 - 0.6 * Math.abs(a)) : 0.42 + r() * 0.20, 0.74])), n = grad(head, p)
+    const d = norm([a * (amber ? 1.05 : 0.95), amber ? -0.25 : -0.75, amber ? 0.50 : 0.30]), long = amber ? 0.16 + r() * 0.16 : 0.48 + r() * 0.22 - 0.12 * Math.abs(a), tone = r(), bend = wild(0.45), turn = r() * 6.28, high = amber ? 0.07 + r() * 0.08 : 0.03 + 0.09 * Math.abs(a) + r() * 0.055
+    const g = fall(add(p, n, 0.03), d, long, {steps: 7, drop: 0.15, pull: [a * 0.07, 0, 0], skin: head, off: high, bend, turn})
     for (let i = 0; i < 44; i++) {
-      const q = add(p, wild(0.09)), h = fall(q, norm(add(d, wild(0.34))), long * (0.55 + r() * 0.55), {steps: 7, drop: 0.15, pull: [a * 0.03, 0, 0], skin: head, off: high * (0.6 + 0.5 * r()), bend: add(bend, wild(0.45)), turn}), shade = r()
+      const q = add(p, wild(0.09)), h = fall(q, norm(add(d, wild(0.34))), long * (0.55 + r() * 0.55), {steps: 7, drop: 0.15, pull: [a * 0.07, 0, 0], skin: head, off: high * (0.6 + 0.5 * r()), bend: add(bend, wild(0.45)), turn}), shade = r()
       const pts = clear(h.pts.map((b, k) => lerp(b, g.pts[k], 0.52 * (k / 7) ** 0.9)), 0.135)   // 刘海可以搭到一点眼睛上沿
       if (pts) coat.strand(pts, h.lit, {wide: 0.0046 * (0.75 + r() * 0.5), color: amber ? lerp(AMBER, tone > 0.5 ? TAUPE : DEEP, clamp(0.25 + tone * 0.45 + shade * 0.4, 0, 1)) : lerp(CREAM, WHITE, clamp(tone * 0.7 + shade * 0.5, 0, 1)), ao: 0.84 + 0.10 * tone + 0.08 * shade, loose: 0.7})
     }
