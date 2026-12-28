@@ -41,8 +41,8 @@ private let CHEST = V3(HEAD.x + 0.02, -0.70, 0.52), chest = Lump(k: 0.1, parts: 
 /// 身上这一点有多黄：脖子后面一整圈是白披肩，再往后到屁股都是黄棕的，肚皮底下白。
 private func tan(_ p: V3) -> Float { smooth(0.06, 0.18, dot(p, BACK) + 0.05 * sin(p.y * 7)) * smooth(-1.06, -0.90, p.y) }
 private let ears: [[V3]] = [[V3(-0.34, 0.66, 0.02), V3(-0.60, 1.26, 0.00), V3(-1.02, 0.94, 0.24)], [V3(0.32, 0.68, 0.00), V3(0.52, 1.46, -0.04), V3(0.98, 1.22, 0.20)]]
-// 右眼，左眼对称：长在脑袋两侧，比鼻子高出头高的四分之一，朝着侧面（约 70 度），正面看不到，转过头去才看得到
-private let EYE = head.reach(V3(0, 0.15, 0), unit(V3(0.93, 0, 0.37))), AIM = unit(V3(0.93, 0.10, 0.34))
+// 右眼，左眼对称：长在脑袋两侧，比鼻子高出头高的四分之一，朝着侧面（约 92 度），正面看不到，转过头去才看得到
+private let EYE = head.reach(V3(0, 0.0886, 0), unit(V3(0.9078, 0, 0.4193))), AIM = unit(V3(0.9942, 0.1011, -0.0367))
 /// 离眼睛多远，竖着的方向按 tall 倍算。
 private func eyeward(_ p: V3, _ tall: Float = 1) -> Float { length(V3(abs(p.x) - EYE.x, (p.y - EYE.y) * tall, p.z - EYE.z)) }
 /// 离“眼角到鼻梁”这条斜线多远：照片里这一道是深灰的短毛，把眼睛和鼻子连起来。
@@ -337,7 +337,7 @@ private func leather() -> SCNMaterial {
 
 final class Rabbit: Doll, @unchecked Sendable {
     /// 睡眼惺忪地睁着多少。
-    private static let lid = -0.80
+    private static let lid = -0.927
 
     let scene = SCNScene(), camera = SCNNode()
     private let trunk = SCNNode(), face = SCNNode(), fur = furry(), iris = glass(0.18)
@@ -355,12 +355,12 @@ final class Rabbit: Doll, @unchecked Sendable {
         for e in ears { put(sheet(12, 24) { u, v in let s = u * 2 - 1, a = ear(e, 1 - v, s); return (a.p, unit(a.front - a.side * (s * 0.8)), INNER * (0.45 + 0.4 * abs(s))) }, skin, face) }
         // 眼睛：近乎黑的珠子，上下两片深灰眼皮，边上一圈浅灰
         for s: Float in [-1, 1] {
-            let at = V3(s * EYE.x, EYE.y, EYE.z), n = V3(s * AIM.x, AIM.y, AIM.z), o = SCNNode(), ball = SCNSphere(radius: 0.120)
-            o.simdPosition = at + n * 0.005; o.simdOrientation = simd_quatf(from: V3(0, 0, 1), to: n); face.addChildNode(o)
+            let at = V3(s * EYE.x, EYE.y, EYE.z), n = V3(s * AIM.x, AIM.y, AIM.z), o = SCNNode(), ball = SCNSphere(radius: 0.1382)
+            o.simdPosition = at - n * 0.100; o.simdOrientation = simd_quatf(from: V3(0, 0, 1), to: n); face.addChildNode(o)
             ball.segmentCount = 40; put(ball, iris, o)
             // 杏仁眼：上下两片眼皮，靠鼻子那头往下斜
             func shell(_ r: Float, _ rim: Float) -> SCNNode { put(sheet(32, 16) { u, v in let d = onBall(u, v / 2); return (d * r, d, v > rim ? ASH : lerp(GREY, DEEP, 0.4)) }, skin, o) }
-            let m = shell(0.128, 0.90), low = shell(0.126, 0.84)
+            let m = shell(0.1474, 0.90), low = shell(0.1451, 0.84)
             m.eulerAngles.z = CGFloat(s) * 0.22; low.eulerAngles = SCNVector3(-0.72, 0, Double(s) * 0.36 + .pi); lids.append(m)
         }
         let shade = shadow(); shade.scale = SCNVector3(1.60, 1.60, 1); shade.position = SCNVector3(0.30, -1.13, -0.15)

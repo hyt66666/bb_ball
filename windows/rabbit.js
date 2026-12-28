@@ -33,8 +33,8 @@ const CHEST = [HEAD[0] + 0.02, -0.70, 0.52], chest = ball(CHEST, [0.66, 0.46, 0.
 /// 身上这一点有多黄：脖子后面一整圈是白披肩，再往后到屁股都是黄棕的，肚皮底下白。
 const tan = p => smooth(0.06, 0.18, dot(p, BACK) + 0.05 * Math.sin(p[1] * 7)) * smooth(-1.06, -0.90, p[1])
 const ears = [[[-0.34, 0.66, 0.02], [-0.60, 1.26, 0.00], [-1.02, 0.94, 0.24]], [[0.32, 0.68, 0.00], [0.52, 1.46, -0.04], [0.98, 1.22, 0.20]]]
-// 右眼，左眼对称：长在脑袋两侧，比鼻子高出头高的四分之一，朝着侧面（约 70 度），正面看不到，转过头去才看得到
-const EYE = reach(head, [0, 0.15, 0], norm([0.93, 0, 0.37])), AIM = norm([0.93, 0.10, 0.34])
+// 右眼，左眼对称：长在脑袋两侧，比鼻子高出头高的四分之一，朝着侧面（约 92 度），正面看不到，转过头去才看得到
+const EYE = reach(head, [0, 0.0886, 0], norm([0.9078, 0, 0.4193])), AIM = norm([0.9942, 0.1011, -0.0367])
 /// 离眼睛多远，竖着的方向按 tall 倍算。
 const eyeward = ([x, y, z], tall = 1) => Math.hypot(Math.abs(x) - EYE[0], (y - EYE[1]) * tall, z - EYE[2])
 /// 离“眼角到鼻梁”这条斜线多远：照片里这一道是深灰的短毛，把眼睛和鼻子连起来。
@@ -286,7 +286,7 @@ const light = `
   }`
 
 /// 睡眼惺忪地睁着多少。
-const LID = -0.80
+const LID = -0.927
 
 export class Rabbit {
   constructor(shared) {
@@ -338,10 +338,10 @@ export class Rabbit {
         const g = new THREE.SphereGeometry(r, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2)
         g.setAttribute('paint', new THREE.BufferAttribute(new Float32Array(Array.from({length: g.attributes.position.count}, (_, i) => Math.trunc(i / 33) / 16 > rim ? ASH : lerp(GREY, DEEP, 0.4)).flat()), 3)); return g
       }
-      o.position.set(...add(at, n, 0.005)); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...n)); this.head.add(o)
-      place(new THREE.SphereGeometry(0.120, 40, 28), shared.iris(this.look, 0.18), o)
+      o.position.set(...add(at, n, -0.100)); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...n)); this.head.add(o)
+      place(new THREE.SphereGeometry(0.1382, 40, 28), shared.iris(this.look, 0.18), o)
       // 杏仁眼：上下两片眼皮，靠鼻子那头往下斜
-      const m = place(shell(0.128, 0.90), skin, o), low = place(shell(0.126, 0.84), skin, o)
+      const m = place(shell(0.1474, 0.90), skin, o), low = place(shell(0.1451, 0.84), skin, o)
       m.rotation.order = low.rotation.order = 'ZYX'; m.rotation.z = s * 0.22; low.rotation.z = s * 0.36 + Math.PI; low.rotation.x = -0.72; this.lids.push(m)
     }
     this.shade = shared.shade(); this.shade.scale.set(1.60, 1.60, 1); this.shade.position.set(0.30, -1.13, -0.15)
