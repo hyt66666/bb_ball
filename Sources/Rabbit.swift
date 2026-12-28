@@ -29,8 +29,8 @@ private struct Lump { let k: Float, parts: [Ball]; var dents: [Ball] = []   // d
 }
 
 private let HEAD = V3(-0.56, -0.10, 0.78), SMALL: Float = 0.71   // 头的圆心和缩小多少；头上的东西都相对它，按没缩小的算
-// 嘴是圆墩墩两瓣，鼻头微微拱起来；两边腮帮子和下巴底下也往前鼓，把嘴围在中间
-private let head = Lump(k: 0.22, parts: [Ball(V3(0, 0.02, 0), V3(0.68, 0.68, 0.62)), Ball(V3(0, 0.34, 0.02), V3(0.54, 0.56, 0.52)), Ball(V3(-0.40, -0.14, 0.14), V3(0.41, 0.42, 0.42)), Ball(V3(0.40, -0.14, 0.14), V3(0.41, 0.42, 0.42)), Ball(V3(0, -0.42, 0.14), V3(0.48, 0.35, 0.46)), Ball(V3(0, -0.02, 0.38), V3(0.20, 0.42, 0.31)), Ball(V3(-0.092, -0.40, 0.54), V3(0.155, 0.170, 0.25)), Ball(V3(0.092, -0.40, 0.54), V3(0.155, 0.170, 0.25)), Ball(V3(0, -0.28, 0.55), V3(0.14, 0.13, 0.21)), Ball(V3(0, -0.47, 0.44), V3(0.14, 0.09, 0.19))],
+// 从鼻头到脑门，侧面看是一条往外鼓的弧，中间不能塌。嘴是圆墩墩两瓣，鼻头微微拱起来；两边腮帮子和下巴底下也往前鼓，把嘴围在中间
+private let head = Lump(k: 0.22, parts: [Ball(V3(0, 0.02, 0), V3(0.68, 0.68, 0.62)), Ball(V3(0, 0.34, 0.02), V3(0.54, 0.56, 0.52)), Ball(V3(-0.40, -0.14, 0.14), V3(0.41, 0.42, 0.42)), Ball(V3(0.40, -0.14, 0.14), V3(0.41, 0.42, 0.42)), Ball(V3(0, -0.42, 0.14), V3(0.48, 0.35, 0.46)), Ball(V3(0, -0.05, 0.36), V3(0.26, 0.68, 0.49)), Ball(V3(-0.092, -0.40, 0.54), V3(0.155, 0.170, 0.25)), Ball(V3(0.092, -0.40, 0.54), V3(0.155, 0.170, 0.25)), Ball(V3(0, -0.28, 0.55), V3(0.14, 0.13, 0.21)), Ball(V3(0, -0.47, 0.44), V3(0.14, 0.09, 0.19))],
     // 眼窝：眼睛那里稍微往里收一点
     dents: [-1, 1].map { Ball(V3($0 * 0.98, 0.16, 0.46), V3(0.46, 0.34, 0.46)) })
 // 身子是一颗斜着往右后方趴的大蛋，比头宽一倍
@@ -192,9 +192,9 @@ private func growHead() -> SCNGeometry {
     // 白刘海：从额头中间一小片地方扇形盖下来，厚厚一层搭在眼睛上，根上是一撮琥珀黄
     r = Dice()
     for j in 0..<112 {
-        let amber = j >= 90, a = Float(amber ? (Double(j) - 89.5) / 22 : (Double(j) * 0.618034).truncatingRemainder(dividingBy: 1)) * 2 - 1, up: Float = amber ? 0.62 + r.roll() * 0.50 * (1 - 0.6 * abs(a)) : 0.48 + r.roll() * 0.22
-        let p = head.reach(V3(a * (amber ? 0.13 : 0.20), 0, 0), unit(V3(a * 0.10, up, 0.62))), n = head.grad(p), d = unit(V3(a * (amber ? 0.95 : 0.48), amber ? -0.10 : -0.30, 0.60)), pull = V3(a * 0.03, 0, 0)
-        let long = amber ? 0.16 + r.roll() * 0.16 : 0.48 + r.roll() * 0.22 - 0.12 * abs(a), tone = r.roll(), bend = r.wild(0.45), turn = r.roll() * 6.28, high = (amber ? 0.13 : 0.08) + r.roll() * 0.12
+        let amber = j >= 90, a = Float(amber ? (Double(j) - 89.5) / 22 : (Double(j) * 0.618034).truncatingRemainder(dividingBy: 1)) * 2 - 1, up: Float = amber ? 0.56 + r.roll() * 0.44 * (1 - 0.6 * abs(a)) : 0.42 + r.roll() * 0.20
+        let p = head.reach(V3(a * (amber ? 0.13 : 0.20), 0, 0), unit(V3(a * 0.10, up, 0.74))), n = head.grad(p), d = unit(V3(a * (amber ? 0.95 : 0.48), amber ? -0.25 : -0.75, amber ? 0.50 : 0.30)), pull = V3(a * 0.03, 0, 0)
+        let long = amber ? 0.16 + r.roll() * 0.16 : 0.48 + r.roll() * 0.22 - 0.12 * abs(a), tone = r.roll(), bend = r.wild(0.45), turn = r.roll() * 6.28, high = amber ? 0.07 + r.roll() * 0.08 : 0.025 + r.roll() * 0.055
         let g = fall(p + n * 0.03, d, long, steps: 7, drop: 0.15, pull: pull, skin: head, off: high, bend: bend, turn: turn).pts
         for _ in 0..<44 {
             let q = p + r.wild(0.09), e = unit(d + r.wild(0.34)), k = long * (0.55 + r.roll() * 0.55), h = fall(q, e, k, steps: 7, drop: 0.15, pull: pull, skin: head, off: high * (0.6 + 0.5 * r.roll()), bend: bend + r.wild(0.45), turn: turn), shade = r.roll()
