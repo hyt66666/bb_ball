@@ -1,0 +1,38 @@
+# 推到 main 就重新打包 Windows 版，在真 Windows 上动鼠标走查一遍，全过才更新下载
+name: Windows
+on:
+  push:
+    branches: [main]
+    paths: ['windows/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+permissions: {contents: write}
+concurrency: {group: windows, cancel-in-progress: true}
+jobs:
+  exe:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults: {run: {working-directory: windows, shell: pwsh}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 24, cache: npm, cache-dependency-path: windows/package-lock.json}
+      - name: 装依赖
+        run: npm ci
+      - name: 打包
+        run: npm run build
+        env: {CSC_IDENTITY_AUTO_DISCOVERY: 'false'}
+      - name: 走查
+        run: node smoke.mjs dist/BB-Ball-Windows.exe
+      - name: 留下截图
+        if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: smoke, path: windows/dist/smoke, if-no-files-found: ignore}
+      - name: 更新下载
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          $note = "下载 BB-Ball-Windows.exe，双击就能用，不用安装。没有签名，第一次打开 Windows 会拦一下，点「更多信息 → 仍要运行」。源码提交 $env:GITHUB_SHA，windows 目录有改动就自动更新。desktop.png 是打包机上的实拍。"
+          gh release view windows 2>$null
+          if ($LASTEXITCODE -ne 0) { gh release create windows --target $env:GITHUB_SHA --title "Windows 版" --notes $note } else { gh release edit windows --notes $note }
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          gh release upload windows dist/BB-Ball-Windows.exe dist/smoke/desktop.png --clobber
+          exit $LASTEXITCODE

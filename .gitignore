@@ -1,3 +1,5 @@
 .DS_Store
 out/
 *.app
+windows/node_modules/
+windows/dist/

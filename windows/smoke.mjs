@@ -1,0 +1,98 @@
+// 走查：把程序真的跑起来，从调试端口看它的状态。在 Windows 上还会真的动鼠标：跟随、眨眼、拖动、点透、换颜色、收起来。
+// 用法：node smoke.mjs <程序> [启动参数…]；截图放在 dist/smoke/
+
+import {spawn, execFileSync} from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
+const [exe, ...args] = process.argv.slice(2), win = process.platform === 'win32', out = path.resolve('dist/smoke'), port = 9333
+const data = fs.mkdtempSync(path.join(os.tmpdir(), 'bb-ball-')), prefs = path.join(data, 'settings.json')
+fs.mkdirSync(out, {recursive: true})
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+const near = (a, b, d = 2) => Math.abs(a - b) <= d
+let bad = 0
+const check = (name, ok, more = '') => { if (!ok) bad++; const s = `${ok ? '通过' : '没过'}：${name} ${more}`; console.log(process.env.GITHUB_ACTIONS ? `::${ok ? 'notice' : 'error'} title=走查::${s}` : s) }
+const until = async (f, ms = 5000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(60)) { try { const v = await f(); if (v) return v } catch {} } return null }
+
+const start = () => spawn(exe, [...args, `--remote-debugging-port=${port}`, `--user-data-dir=${data}`], {stdio: 'inherit'})
+/// 连上页面，返回一个能在里面算东西的函数。
+async function connect(ms = 60000) {
+  const page = await until(async () => (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(p => p.type === 'page' && p.webSocketDebuggerUrl), ms)
+  if (!page) throw new Error('程序没起来')
+  const ws = new WebSocket(page.webSocketDebuggerUrl), wait = new Map(); let id = 0
+  await new Promise((r, no) => { ws.onopen = r; ws.onerror = no })
+  ws.onmessage = e => { const m = JSON.parse(e.data); wait.get(m.id)?.(m); wait.delete(m.id) }
+  const send = (method, params = {}) => new Promise(r => { wait.set(++id, r); ws.send(JSON.stringify({id, method, params})) })
+  const run = async code => { const m = await send('Runtime.evaluate', {expression: code, returnByValue: true, awaitPromise: true}); if (m.result?.exceptionDetails) throw new Error(m.result.exceptionDetails.exception?.description); return m.result.result.value }
+  return {run, send, close: () => ws.close()}
+}
+const png = (name, url) => fs.writeFileSync(path.join(out, name), Buffer.from(url.replace(/^.*,/, ''), 'base64'))
+
+let child = start(), app
+const quit = async () => { await Promise.race([app.send('Browser.close'), sleep(1000)]); app.close() }   // 关得快的话等不到回话
+try {
+  app = await connect()
+  const now = () => app.run('check.now()'), box = () => app.run('({x: screenX, y: screenY, w: innerWidth, h: innerHeight, k: devicePixelRatio})')
+  const a = await until(async () => { const s = await now(); return s.frames > 5 && s }, 30000)
+  check('画出来了', a, JSON.stringify(a))
+  await sleep(1000); const f0 = (await now()).frames; await sleep(3000); const fps = ((await now()).frames - f0) / 3
+  check('一秒画二十来帧', fps > (process.env.CI ? 3 : 18), fps.toFixed(1))   // 打包机没有显卡，慢是正常的
+  const b = await box(); check('窗口大小对', b.w === 124 && b.h === 112, JSON.stringify(b))
+  png('pet.png', (await app.send('Page.captureScreenshot', {format: 'png'})).result.data)
+
+  if (win) {
+    const koffi = (await import('koffi')).default, u = koffi.load('user32.dll')
+    const put = u.func('int __stdcall SetCursorPos(int, int)'), mouse = u.func('void __stdcall mouse_event(uint, int, int, uint, uintptr_t)')
+    u.func('int __stdcall SetProcessDPIAware()')()
+    const POINT = koffi.struct('POINT', {x: 'int', y: 'int'}), under = u.func('void* __stdcall WindowFromPoint(POINT)'), pid = u.func('uint __stdcall GetWindowThreadProcessId(void*, _Out_ uint*)')
+    const owner = (x, y) => { const p = [0]; pid(under({x: Math.round(x * k), y: Math.round(y * k)}), p); return p[0] }
+    const k = b.k, go = (x, y) => put(Math.round(x * k), Math.round(y * k))
+    const click = async (down, up) => { mouse(down, 0, 0, 0, 0); await sleep(50); mouse(up, 0, 0, 0, 0) }
+    const cx = b.x + 53, cy = b.y + 60
+    const shot = name => execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $s=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $b=New-Object Drawing.Bitmap $s.Width,$s.Height; [Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size); $b.Save('${path.join(out, name)}')`])
+
+    go(100, 100); check('眼睛跟着鼠标：左上', await until(async () => { const [x, y] = (await now()).look; return x < -0.3 && y > 0.3 }), JSON.stringify((await now()).look))
+    go(b.x + 110, b.y + 150); check('眼睛跟着鼠标：右下', await until(async () => { const [x, y] = (await now()).look; return x > 0.1 && y < -0.1 }), JSON.stringify((await now()).look))
+    go(100, 100); await sleep(300)
+    let seen = until(async () => { const w = (await now()).wink; return w[0] && !w[1] }, 2000); await click(2, 4); check('点左键眨左眼', await seen)
+    await sleep(500)
+    seen = until(async () => { const w = (await now()).wink; return w[1] && !w[0] }, 2000); await click(8, 16); check('点右键眨右眼', await seen)
+    await sleep(300); mouse(2, 0, 0, 0, 0); mouse(4, 0, 0, 0, 0); await sleep(300)   // 收掉刚才那一下弹出来的菜单
+
+    const back = owner(b.x + 118, b.y + 6); go(b.x + 118, b.y + 6); await sleep(300)
+    const corner = owner(b.x + 118, b.y + 6); go(cx, cy); await sleep(400); const mine = owner(cx, cy)
+    check('空白处点得透，身上接得住', corner === back && mine !== corner, `空白处 ${corner}，身上 ${mine}`)
+    shot('desktop.png')
+
+    mouse(2, 0, 0, 0, 0); await sleep(150)
+    for (let i = 1; i <= 10; i++) { go(cx - i * 30, cy - i * 20); await sleep(40) }
+    await sleep(200); mouse(4, 0, 0, 0, 0); await sleep(500)
+    const c = await box(), s = JSON.parse(fs.readFileSync(prefs, 'utf8'))
+    check('能拖走，大小不变', near(c.x, b.x - 300, 4) && near(c.y, b.y - 200, 4) && c.w === b.w && c.h === b.h, JSON.stringify(c))
+    check('位置记住了', near(s.x, c.x) && near(s.y, c.y), JSON.stringify(s))
+
+    // 右键菜单：往下走到「换颜色」，进去选最后一个
+    const key = u.func('void __stdcall keybd_event(uint8, uint8, uint, uintptr_t)'), tap = async v => { key(v, 0, 0, 0); await sleep(40); key(v, 0, 2, 0); await sleep(250) }
+    go(c.x + 53, c.y + 60); await sleep(300); await click(8, 16); await sleep(700); shot('menu.png')
+    await tap(0x28); await tap(0x27); await tap(0x26); await tap(0x0d)
+    check('右键菜单换成樱粉', await until(async () => (await now()).skin === 2), JSON.stringify(await now()))
+    await sleep(500); shot('pink.png')
+  }
+
+  // 关掉再开：颜色、位置还在；收起来以后再开一次，它就出来
+  const old = child; await quit()
+  await until(() => old.exitCode !== null, 15000); check('退得干净', old.exitCode !== null)
+  fs.writeFileSync(prefs, JSON.stringify({on: false, skin: 1, x: 200, y: 200}))
+  child = start(); app = await connect(); await sleep(2500)
+  const h = await now(); check('收起来的，开了也不露面', !h.on && h.skin === 1, JSON.stringify(h))
+  const again = start(); check('再开一次就叫出来，不会有两只', await until(async () => { const s = await now(); return s.on && s.frames > 0 && again.exitCode !== null }, 40000), JSON.stringify(await now()))
+  const p = await box(); check('还在上次的地方', near(p.x, 200) && near(p.y, 200), JSON.stringify(p))
+  png('faces.png', await app.run('check.faces()'))
+  await quit()
+  await until(() => child.exitCode !== null, 15000)
+} catch (e) { check('走查跑完', false, String(e.stack || e)) }
+if (child.exitCode === null) child.kill()
+fs.rmSync(data, {recursive: true, force: true, maxRetries: 5, retryDelay: 300})
+console.log(bad ? `${bad} 项没过` : '全过')
+process.exit(bad ? 1 : 0)
