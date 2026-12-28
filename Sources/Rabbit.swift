@@ -12,7 +12,7 @@ private func sign(_ x: Float) -> Float { x > 0 ? 1 : x < 0 ? -1 : 0 }
 private func lin(_ h: Int) -> V3 { let c = linear(h); return V3(Float(c.x), Float(c.y), Float(c.z)) }
 
 // 颜色是从照片上量的，稍微提亮一点，光打上去才对得上
-private let TAUPE = lin(0xd2c2b1), DEEP = lin(0xab9685), WHITE = lin(0xf8f2e6), CREAM = lin(0xe6d8c9), PEACH = lin(0xe8cfae), PINK = lin(0xeab9b0), SEAM = lin(0xb07a74)
+private let TAUPE = lin(0xd2c2b1), DEEP = lin(0xab9685), WHITE = lin(0xf8f2e6), CREAM = lin(0xe6d8c9), PEACH = lin(0xe8cfae), PINK = lin(0xeab9b0), SEAM = lin(0xa86a68)
 private let GREY = lin(0x7d736d), ASH = lin(0xb3aaa2), TAN = lin(0xc8ae94), UMBER = lin(0x9e846a), INNER = lin(0x54443b)
 
 // MARK: - 形状：几个椭球揉在一起
@@ -27,7 +27,8 @@ private struct Lump { let k: Float, parts: [Ball]
 }
 
 private let HEAD = V3(-0.56, -0.10, 0.78), SMALL: Float = 0.71   // 头的圆心和缩小多少；头上的东西都相对它，按没缩小的算
-private let head = Lump(k: 0.24, parts: [Ball(.zero, V3(0.74, 0.68, 0.62)), Ball(V3(0, 0.28, 0.02), V3(0.58, 0.54, 0.52)), Ball(V3(0, 0.10, 0.34), V3(0.32, 0.40, 0.32)), Ball(V3(0, -0.14, 0.46), V3(0.32, 0.25, 0.29)), Ball(V3(-0.165, -0.29, 0.53), V3(0.220, 0.180, 0.23)), Ball(V3(0.165, -0.29, 0.53), V3(0.220, 0.180, 0.23)), Ball(V3(0, -0.42, 0.48), V3(0.24, 0.12, 0.20))])
+// 嘴只比脸鼓出来一点点；两边腮帮子和下巴底下也往前鼓，把嘴围在中间
+private let head = Lump(k: 0.22, parts: [Ball(.zero, V3(0.74, 0.68, 0.62)), Ball(V3(0, 0.28, 0.02), V3(0.58, 0.54, 0.52)), Ball(V3(-0.42, -0.24, 0.20), V3(0.36, 0.38, 0.36)), Ball(V3(0.42, -0.24, 0.20), V3(0.36, 0.38, 0.36)), Ball(V3(0, -0.54, 0.12), V3(0.50, 0.28, 0.42)), Ball(V3(0, 0.04, 0.36), V3(0.22, 0.40, 0.30)), Ball(V3(-0.140, -0.27, 0.46), V3(0.205, 0.180, 0.21)), Ball(V3(0.140, -0.27, 0.46), V3(0.205, 0.180, 0.21)), Ball(V3(0, -0.39, 0.43), V3(0.17, 0.09, 0.17))])
 // 身子是一颗斜着往右后方趴的大蛋，比头宽一倍
 private let body = Lump(k: 0.30, parts: [Ball(V3(0.62, -0.28, -0.62), V3(0.98, 0.82, 0.98)), Ball(V3(0.22, -0.40, -0.18), V3(0.80, 0.68, 0.72)), Ball(V3(-0.36, -0.58, 0.30), V3(0.48, 0.46, 0.44))]), BODY = V3(0.30, -0.38, -0.26), BACK = V3(0.62, 0, -0.78)
 private func leg(_ s: Float) -> Lump { Lump(k: 0.08, parts: [Ball(V3(HEAD.x + s * 0.18, -0.92, 0.78), V3(0.145, 0.20, 0.17)), Ball(V3(HEAD.x + s * 0.18, -1.05, 0.94), V3(0.140, 0.080, 0.19))]) }
@@ -35,7 +36,7 @@ private func inLeg(_ s: Float) -> V3 { V3(HEAD.x + s * 0.18, -1.00, 0.86) }
 /// 身上这一点有多黄：脖子后面一整圈是白披肩，再往后到屁股都是黄棕的，肚皮底下白。
 private func tan(_ p: V3) -> Float { smooth(0.06, 0.18, dot(p, BACK) + 0.05 * sin(p.y * 7)) * smooth(-1.06, -0.90, p.y) }
 private let ears: [[V3]] = [[V3(-0.46, 0.48, 0.04), V3(-0.82, 0.96, 0.02), V3(-1.12, 0.62, 0.24)], [V3(0.42, 0.54, 0.00), V3(0.62, 1.30, -0.04), V3(1.02, 1.10, 0.20)]]
-private let EYE = SIMD2<Float>(0.415, 0.085)     // 眼睛在脸上的左右、高低
+private let EYE = SIMD2<Float>(0.365, 0.075)     // 眼睛在脸上的左右、高低
 
 /// 耳朵上的一点：t 从根到尖，s 从一边到另一边，两边往前卷。
 private func ear(_ e: [V3], _ t: Float, _ s: Float) -> (p: V3, along: V3, side: V3, front: V3) {
@@ -45,12 +46,12 @@ private func ear(_ e: [V3], _ t: Float, _ s: Float) -> (p: V3, along: V3, side: 
     return (at + side * (s * w) + front * (s * s * w * 0.8), along, side, front)
 }
 
-/// 白脸在这个高度有多宽：脑门上往外炸开，两眼之间收窄，嘴巴一小坨，下巴接着白胸口。
-private let brim: [(Float, Float)] = [(-0.70, 0.62), (-0.52, 0.50), (-0.42, 0.44), (-0.30, 0.42), (-0.12, 0.38), (0.02, 0.30), (0.12, 0.29), (0.24, 0.35), (0.36, 0.36), (0.50, 0.20), (0.62, -0.12)]
+/// 白脸在这个高度有多宽：鼻梁是一条窄窄的直带子，到眼睛上面往两边撇开成两道白眉毛，嘴那里宽一点，下巴收住。
+private let brim: [(Float, Float)] = [(-0.58, -0.12), (-0.52, 0.08), (-0.45, 0.20), (-0.36, 0.28), (-0.26, 0.295), (-0.14, 0.24), (-0.06, 0.20), (0.04, 0.18), (0.14, 0.19), (0.24, 0.31), (0.34, 0.47), (0.44, 0.38), (0.54, 0.14), (0.62, -0.12)]
 private func mask(_ y: Float) -> Float { for i in 1..<brim.count where y < brim[i].0 { let a = brim[i - 1], b = brim[i]; return mix(a.1, b.1, clamp((y - a.0) / (b.0 - a.0), 0, 1)) }; return brim.last!.1 }
 
 /// 鼻头有多粉。
-private func snout(_ p: V3) -> Float { smooth(0.150, 0.03, hypot(p.x * 1.15, (p.y + 0.225) * 1.25)) * (p.z > 0.5 ? 0.95 : 0) }
+private func snout(_ p: V3) -> Float { smooth(0.150, 0.03, hypot(p.x * 1.15, (p.y + 0.225) * 1.25)) * (p.z > 0.5 ? 0.70 : 0) }
 
 // MARK: - 毛
 
@@ -94,15 +95,17 @@ private func nearest(_ at: [V3], _ d: V3, _ span: Int) -> Int {
 private func growHead() -> SCNGeometry {
     var r = Dice(), coat = Coat()
     let count = 64000, locks = 700
-    struct Plan { let root, n: V3; let long, top, out: Float; let comb: V3; let puff: Float }
+    struct Plan { let root, n: V3; let long, top, out: Float; let comb: V3; let puff, beard: Float }
     func plan(_ dir: V3) -> Plan {
         let root = head.reach(.zero, dir), n = head.grad(root), x = root.x, y = root.y, z = root.z, ax = abs(x), out = z > 0.05 || y < -0.45 ? ax - mask(y) : 1
         let brow = z > 0 ? smooth(0.12, 0.34, y) * smooth(0.03, 0.22, ax) * (1 - smooth(-0.01, 0.24, out)) : 0, top = smooth(0.50, 0.72, y), side = sign(x) * smooth(0, 0.16, ax), puff = smooth(0.38, 0.66, ax) * (1 - top)
-        var long = max(smooth(-0.01, 0.24, out) * (y < -0.30 && z > 0.2 ? smooth(0.0, 0.25, ax - 0.16) : 1), brow * 0.50, z > 0.2 ? smooth(-0.46, -0.56, y) * 0.85 : 0)
+        let beard = z > 0.2 ? smooth(0.14, 0.27, ax) * smooth(0.02, -0.14, y) * smooth(-0.50, -0.40, y) * (1 - smooth(0.02, 0.10, out)) : 0   // 嘴两边那两撇
+        var long = max(smooth(-0.01, 0.24, out) * (y < -0.30 && z > 0.2 ? smooth(0.0, 0.25, ax - 0.16) : 1), brow * 0.55, beard * 0.40, z > 0.2 ? smooth(-0.50, -0.60, y) * 0.85 : 0)
         let near = z > 0 ? smooth(0.24, 0.08, hypot(ax - EYE.x - 0.02, y - EYE.y + 0.01)) : 0; long *= 1 - near * 0.74
         let down = mix(mix(mix(-0.75, -0.42, puff), 0.15, brow), -0.10, top)
-        let comb = long > 0.02 ? V3(side * mix(mix(0.55, 0.8, brow), 1.0, top), down, mix(-0.30, -0.05, top)) : unit(root - V3(0, -0.22, 0.70))
-        return Plan(root: root, n: n, long: long, top: top, out: out, comb: comb, puff: puff)
+        var comb = long > 0.02 ? V3(side * mix(mix(0.55, 0.8, brow), 1.0, top), down, mix(-0.30, -0.05, top)) : unit(root - V3(0, -0.22, 0.52))
+        if beard > 0 { comb = lerp(comb, V3(side * 1.20, -0.38, 0.10), beard) }
+        return Plan(root: root, n: n, long: long, top: top, out: out, comb: comb, puff: puff, beard: beard)
     }
     func grow(_ s: Plan, _ lean: V3, _ k: Float, _ off: Float, _ steps: Int, _ bend: V3, _ turn: Float) -> (pts: [V3], lit: [V3]) {
         let long = (0.075 + s.long * mix(mix(0.58, 0.64, s.puff), 0.50, s.top)) * k
@@ -117,31 +120,32 @@ private func growHead() -> SCNGeometry {
         if z < -0.42 || hypot(ax - EYE.x, (y - EYE.y + 0.02) * 1.5) < 0.104 && z > 0 { continue }
         let g = lead[nearest(at, dir, 70)], layer = r.roll(), lean = g.lean + r.wild(0.5 + s.puff * 1.1)
         let k = g.long * (0.60 + 0.62 * r.roll()), bend = g.bend + r.wild(0.55), turn = g.turn + r.roll() * 1.2
-        var (pts, lit) = grow(s, lean, k, 0.010 + layer * 0.11 * s.long, s.long > 0.3 ? 6 : 3, bend, turn)
+        var (pts, lit) = grow(s, lean, k, 0.010 + layer * 0.11 * s.long + s.beard * 0.035, s.long > 0.3 ? 6 : 3, bend, turn)
         let stray: Float = r.roll() < 0.14 ? 0.15 : 1
         if s.long > 0.3 { for k in 1..<pts.count { pts[k] = lerp(pts[k], g.pts[k], mix(0.58, 0.26, s.puff) * stray * pow(Float(k) / Float(pts.count - 1), 1.3) * s.long) } }
         for k in pts.indices { pts[k].y = max(pts[k].y, -1.26) }
         // 颜色：白脸、边上一圈浅杏、外面灰棕；每绺深浅不一，外层亮里层暗
         let white = 1 - smooth(-0.05, 0.06, s.out + r.wild(mix(0.07, 0.26, smooth(0.10, 0.34, y))).x), warm = smooth(0.20, 0.03, s.out) * smooth(0.12, 0.30, y) * (x < 0 ? 1 : 0.45), nose = snout(s.root)
-        let shade = clamp(0.42 + g.tone * 0.38 + r.roll() * 0.16 + layer * 0.14, 0, 1.1), patch = z > 0 ? 0.85 * smooth(0.27, 0.05, hypot((ax - 0.44) * 1.05, (y + 0.02) * 0.80) + r.wild(0.10).x) : 0
+        let shade = clamp(0.42 + g.tone * 0.38 + r.roll() * 0.16 + layer * 0.14, 0, 1.1), patch = z > 0 ? 0.95 * smooth(0.29, 0.07, hypot((ax - 0.38) * 1.10, (y + 0.05) * 0.78) + r.wild(0.10).x) : 0
         var color = lerp(lerp(DEEP, TAUPE, shade), lerp(GREY, ASH, shade), s.top)
         let pale = smooth(0.34, 0.68, ax + r.wild(0.10).x) * smooth(0.40, 0.05, y) * 0.80 + smooth(0.02, -0.38, y + r.wild(0.12).x) * 0.80
         color = lerp(color, CREAM, clamp(pale, 0, 0.90))             // 腮帮子外圈、下边越来越浅
         color = lerp(color, lerp(GREY, ASH, shade * 0.35), patch)    // 眼睛埋在一块深灰里
         color = lerp(lerp(lerp(color, PEACH, warm * 0.75), WHITE, white), PINK, nose * 0.85)
-        let chin = z > 0 ? smooth(-0.40, -0.55, y) : 0   // 下巴那把毛按朝前受光
+        let tuck = z > 0.2 ? smooth(0.16, 0.02, s.out) * smooth(-0.28, -0.44, y) * (1 - white) * 0.24 : 0   // 嘴底下背光
+        let chin = z > 0 ? 0.8 * smooth(-0.38, -0.55, y) : 0   // 下巴那把毛按朝前受光
         if chin > 0 { lit = lit.map { unit(lerp($0, V3($0.x * 0.5, 0.25, 0.9), chin)) } }
-        coat.strand(pts, lit, wide: mix(0.0070, 0.0050, s.long) * (0.75 + r.roll() * 0.5), color: color, ao: mix(1, mix(0.86, 1, layer), s.long), loose: s.long * (0.9 - 0.5 * s.top) + 0.05)
+        coat.strand(pts, lit, wide: mix(0.0070, 0.0050, s.long) * (0.75 + r.roll() * 0.5), color: color, ao: mix(1, mix(0.86, 1, layer), s.long) * (1 - tuck), loose: s.long * (0.9 - 0.5 * s.top) + 0.05)
     }
-    // 鼻缝和嘴：几道细细的深粉，贴在皮上
-    func line(_ p: [(Float, Float)], _ wide: Float) {
-        let q = p.map { a in let q = head.reach(V3(0, a.1, 0), unit(V3(a.0, 0, 0.8))); return q + head.grad(q) * 0.062 }
-        for w: Float in [0, 0.004, -0.004] { coat.strand(q.map { $0 + V3(0, w, 0) }, [V3(0, 0.3, 0.95)], wide: wide, color: SEAM, loose: 0, taper: 0.5) }
+    // 鼻缝：一个宽 V 接一道竖线，浮在短毛上面。嘴缝埋在毛里，看不见
+    func line(_ p: [(Float, Float)], _ wide: Float, _ color: V3) {
+        let q = p.map { a in let q = head.reach(V3(0, a.1, 0), unit(V3(a.0, 0, 0.8))); return q + head.grad(q) * 0.082 }
+        for w: Float in [0, 0.004, -0.004] { coat.strand(q.map { $0 + V3(0, w, 0) }, [V3(0, 0.3, 0.95)], wide: wide, color: color, loose: 0, taper: 0.6) }
     }
-    for s: Float in [-1, 1] { line([(0, -0.300), (s * 0.030, -0.286), (s * 0.060, -0.262), (s * 0.082, -0.236)], 0.0080); line([(0, -0.352), (s * 0.014, -0.370), (s * 0.030, -0.384), (s * 0.046, -0.394)], 0.0045) }
-    line([(0, -0.296), (0, -0.315), (0, -0.335), (0, -0.354)], 0.0100)
+    for s: Float in [-1, 1] { line([(0, -0.300), (s * 0.036, -0.288), (s * 0.076, -0.264), (s * 0.112, -0.232)], 0.0085, lerp(SEAM, PINK, 0.30)) }
+    line([(0, -0.292), (0, -0.316), (0, -0.342), (0, -0.374)], 0.0150, SEAM)
     // 胡子
-    for i in 0..<16 { let s: Float = i % 2 == 1 ? 1 : -1, k = Float(i >> 1), p = head.reach(V3(s * 0.16, -0.28 - k * 0.014, 0.4), unit(V3(s * 0.75, 0, 0.6))); coat.strand(fall(p, unit(V3(s, 0.25 - k * 0.09, 0.30)), 0.50 + r.roll() * 0.25, drop: 0.05).pts, [V3(0, 0.6, 0.8)], wide: 0.0022, color: WHITE, loose: 0.4) }
+    for i in 0..<16 { let s: Float = i % 2 == 1 ? 1 : -1, k = Float(i >> 1), p = head.reach(V3(s * 0.16, -0.28 - k * 0.014, 0.4), unit(V3(s * 0.75, 0, 0.6))); coat.strand(fall(p + head.grad(p) * 0.10, unit(V3(s, 0.25 - k * 0.09, 0.55)), 0.50 + r.roll() * 0.25, drop: 0.05).pts, [V3(0, 0.6, 0.8)], wide: 0.0022, color: WHITE, loose: 0.4) }
     // 头顶那撮：从中间分开，乱七八糟往两边倒，三成往上炸，三成搭到脑门前面。随机数重新起头：前面差一根毛，后面就全错开了，两个版本会长得不一样
     r = Dice()
     for j in 0..<64 {
@@ -295,7 +299,7 @@ final class Rabbit: Doll, @unchecked Sendable {
         put(growBody(), fur, trunk); put(hide(body, BODY) { lerp(CREAM, UMBER, tan($0)) }, skin, trunk)
         for s: Float in [-1, 1] { put(hide(leg(s), inLeg(s)) { _ in CREAM }, skin, trunk) }
         put(growHead(), fur, face)
-        put(hide(head, .zero) { q in q.z > 0.05 && abs(q.x) < mask(q.y) + 0.04 ? lerp(WHITE, PINK, snout(q) * 0.85) : q.y > 0.30 && q.z > 0 ? TAUPE : lerp(DEEP, TAUPE, 0.4) }, skin, face)
+        put(hide(head, .zero) { q in q.z > 0.05 && abs(q.x) < mask(q.y) + 0.01 ? lerp(WHITE, PINK, snout(q) * 0.85) : q.y > 0.30 && q.z > 0 ? TAUPE : lerp(DEEP, TAUPE, 0.4) }, skin, face)
         for e in ears { put(sheet(12, 24) { u, v in let s = u * 2 - 1, a = ear(e, 1 - v, s); return (a.p, unit(a.front - a.side * (s * 0.8)), INNER * (0.45 + 0.4 * abs(s))) }, skin, face) }
         // 眼睛：深色的珠子，上面一片眼皮，边上一道深色的睫毛，平时半搭着
         for s: Float in [-1, 1] {
