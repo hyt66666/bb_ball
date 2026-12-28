@@ -252,8 +252,8 @@ let now = {on: true, skin: 0, look: [0, 0], wink: [false, false]}, frames = 0, s
 
 function draw() {
   if (!now.on) return
-  const s = `${innerWidth} ${innerHeight} ${devicePixelRatio}`
-  if (s !== size) { size = s; renderer.setPixelRatio(devicePixelRatio); renderer.setSize(innerWidth, innerHeight) }   // 拖到缩放不一样的屏幕上，跟着变清楚
+  const k = devicePixelRatio * (skins[now.skin].rabbit ? 2 : 1), s = `${innerWidth} ${innerHeight} ${k}`   // 兔子的毛太细，按两倍大小画再缩回去才软
+  if (s !== size) { size = s; renderer.setPixelRatio(k); renderer.setSize(innerWidth, innerHeight) }   // 拖到缩放不一样的屏幕上，跟着变清楚
   const puff = puffFor(now.skin)
   puff.set(performance.now() / 1000, calm.matches ? [0, 0] : now.look, now.wink, calm.matches)
   renderer.render(puff.scene, puff.camera)
@@ -272,19 +272,20 @@ window.check = {
     clearInterval(timer)
     const all = [[[0, 0], [false, false]], [[-0.9, 0.1], [false, false]], [[0.65, 0.65], [false, false]], [[0, 0], [true, false]], [[0, 0], [false, true]]], w = 300, h = 270
     const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = w * all.length; c.height = h * skins.length
-    renderer.setPixelRatio(1); renderer.setSize(w, h)
+    renderer.setPixelRatio(2); renderer.setSize(w, h); x.imageSmoothingQuality = 'high'
     ;['#e3e8ee', '#e9e4db', '#2a2c34', '#cfd8d3'].forEach((bg, r) => { const puff = puffFor(r); puff.camera.aspect = w / h; puff.camera.updateProjectionMatrix(); all.forEach(([look, wink], i) => {
       for (let k = 0; k < 60; k++) { const d = (k - 59) / 40; puff.set(1 + d, look, wink) }
       x.fillStyle = bg; x.fillRect(i * w, r * h, w, h)
-      renderer.render(puff.scene, puff.camera); x.drawImage(renderer.domElement, i * w, r * h)
+      renderer.render(puff.scene, puff.camera); x.drawImage(renderer.domElement, i * w, r * h, w, h)
     }) })
     return c.toDataURL()
   },
   one(skin, look = [0, 0], w = 900, h = 810, wink = [false, false]) {
-    clearInterval(timer); renderer.setPixelRatio(1); renderer.setSize(w, h)
+    clearInterval(timer); renderer.setPixelRatio(2); renderer.setSize(w, h)
     const puff = puffFor(skin); puff.camera.aspect = w / h; puff.camera.updateProjectionMatrix()
     for (let k = 0; k < 60; k++) puff.set(1 + (k - 59) / 40, look, wink)
     renderer.setClearColor(0xcfd8d3, 1); renderer.render(puff.scene, puff.camera)
-    return renderer.domElement.toDataURL()
+    const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = w; c.height = h; x.imageSmoothingQuality = 'high'; x.drawImage(renderer.domElement, 0, 0, w, h)
+    return c.toDataURL()
   },
 }

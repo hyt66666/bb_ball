@@ -332,7 +332,7 @@ struct PuffView: NSViewRepresentable {
     func makeNSView(context c: Context) -> MTKView {
         let v = PuffStage(frame: .zero, device: c.coordinator.pen.device)
         v.colorPixelFormat = .bgra8Unorm; v.colorspace = CGColorSpace(name: CGColorSpace.sRGB); v.depthStencilPixelFormat = .depth32Float; v.sampleCount = 4
-        v.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0); v.layer?.isOpaque = false; v.delegate = c.coordinator
+        v.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0); v.layer?.isOpaque = false; v.delegate = c.coordinator; v.autoResizeDrawable = false
         updateNSView(v, context: c)
         return v
     }
@@ -359,6 +359,9 @@ struct PuffView: NSViewRepresentable {
 
         func mtkView(_ v: MTKView, drawableSizeWillChange _: CGSize) {}
         func draw(in v: MTKView) {
+            // 兔子的毛太细，按两倍大小画再缩回去才软，不然全是锯齿
+            let k = (v.window?.backingScaleFactor ?? 2) * (shown == true ? 2 : 1), size = CGSize(width: v.bounds.width * k, height: v.bounds.height * k)
+            if v.drawableSize != size { v.drawableSize = size }
             guard v.window?.isVisible == true, let pass = v.currentRenderPassDescriptor, let to = v.currentDrawable, let job = queue?.makeCommandBuffer() else { return }
             if let shown, let d = made[shown] {
                 let t = Date().timeIntervalSinceReferenceDate
@@ -379,7 +382,7 @@ struct PuffView: NSViewRepresentable {
     puff.wear(skin)
     // 毛和眼睛都是慢慢跟过去的，先空跑一小段让它们到位
     for i in 0..<60 { let d = Double(i - 59) / 40; puff.set(1 + d, look: look, wink: wink, still: false) }
-    return ren.snapshot(atTime: 1, with: size, antialiasingMode: .multisampling4X)
+    return ren.snapshot(atTime: 1, with: CGSize(width: size.width * 2, height: size.height * 2), antialiasingMode: .multisampling4X)
 }
 
 @MainActor func save(_ path: String, _ w: Int, _ h: Int, _ draw: () -> Void) throws {

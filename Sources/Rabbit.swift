@@ -26,15 +26,15 @@ private struct Lump { let k: Float, parts: [Ball]
     func reach(_ c: V3, _ d: V3) -> V3 { var a: Float = 0, b: Float = 1.8; for _ in 0..<18 { let m = (a + b) / 2; if at(c + d * m) < 0 { a = m } else { b = m } }; return c + d * ((a + b) / 2) }
 }
 
-private let HEAD = V3(-0.20, 0.00, 0.30)   // 头的圆心；头上的东西都相对它
-private let head = Lump(k: 0.11, parts: [Ball(.zero, V3(0.76, 0.62, 0.64)), Ball(V3(0, 0.06, 0.40), V3(0.24, 0.40, 0.30)), Ball(V3(-0.105, -0.25, 0.66), V3(0.165, 0.150, 0.21)), Ball(V3(0.105, -0.25, 0.66), V3(0.165, 0.150, 0.21)), Ball(V3(0, -0.37, 0.58), V3(0.14, 0.09, 0.15))])
-private let body = Lump(k: 0.25, parts: [Ball(V3(0.52, -0.40, -0.75), V3(0.90, 0.68, 0.95)), Ball(V3(-0.05, -0.48, -0.08), V3(0.68, 0.56, 0.48))]), BODY = V3(0.22, -0.46, -0.42)
-private func leg(_ s: Float) -> Lump { Lump(k: 0.08, parts: [Ball(V3(HEAD.x + s * 0.20, -0.86, 0.42), V3(0.165, 0.27, 0.19)), Ball(V3(HEAD.x + s * 0.20, -1.04, 0.52), V3(0.155, 0.095, 0.22))]) }
-private func inLeg(_ s: Float) -> V3 { V3(HEAD.x + s * 0.20, -0.95, 0.45) }
+private let HEAD = V3(-0.14, 0.04, 0.30)   // 头的圆心；头上的东西都相对它
+private let head = Lump(k: 0.24, parts: [Ball(.zero, V3(0.74, 0.68, 0.62)), Ball(V3(0, 0.28, 0.02), V3(0.58, 0.54, 0.52)), Ball(V3(0, 0.10, 0.34), V3(0.32, 0.40, 0.32)), Ball(V3(0, -0.14, 0.46), V3(0.32, 0.25, 0.29)), Ball(V3(-0.165, -0.29, 0.53), V3(0.220, 0.180, 0.23)), Ball(V3(0.165, -0.29, 0.53), V3(0.220, 0.180, 0.23)), Ball(V3(0, -0.42, 0.48), V3(0.24, 0.12, 0.20))])
+private let body = Lump(k: 0.25, parts: [Ball(V3(0.46, -0.40, -0.75), V3(0.90, 0.70, 0.95)), Ball(V3(-0.06, -0.52, -0.02), V3(0.66, 0.56, 0.50))]), BODY = V3(0.20, -0.46, -0.40)
+private func leg(_ s: Float) -> Lump { Lump(k: 0.08, parts: [Ball(V3(HEAD.x + s * 0.22, -0.92, 0.42), V3(0.155, 0.20, 0.18)), Ball(V3(HEAD.x + s * 0.22, -1.05, 0.58), V3(0.150, 0.085, 0.20))]) }
+private func inLeg(_ s: Float) -> V3 { V3(HEAD.x + s * 0.22, -1.00, 0.50) }
 /// 身上这一点有多黄：肩膀一圈和胸口是白的，后面一大坨是黄棕的。
 private func tan(_ p: V3) -> Float { smooth(-0.34, -0.58, p.z - p.x * 0.30) * smooth(-1.02, -0.80, p.y) }
-private let ears: [[V3]] = [[V3(-0.36, 0.44, 0.04), V3(-0.80, 0.98, 0.02), V3(-1.16, 0.66, 0.24)], [V3(0.24, 0.52, 0.00), V3(0.40, 1.42, -0.04), V3(0.92, 1.28, 0.20)]]
-private let EYE = SIMD2<Float>(0.355, 0.045)     // 眼睛在脸上的左右、高低
+private let ears: [[V3]] = [[V3(-0.46, 0.48, 0.04), V3(-0.86, 1.00, 0.02), V3(-1.18, 0.62, 0.24)], [V3(0.42, 0.54, 0.00), V3(0.62, 1.40, -0.04), V3(1.08, 1.16, 0.20)]]
+private let EYE = SIMD2<Float>(0.415, 0.085)     // 眼睛在脸上的左右、高低
 
 /// 耳朵上的一点：t 从根到尖，s 从一边到另一边，两边往前卷。
 private func ear(_ e: [V3], _ t: Float, _ s: Float) -> (p: V3, along: V3, side: V3, front: V3) {
@@ -45,8 +45,11 @@ private func ear(_ e: [V3], _ t: Float, _ s: Float) -> (p: V3, along: V3, side: 
 }
 
 /// 白脸在这个高度有多宽：脑门上往外炸开，两眼之间收窄，嘴巴一小坨，下巴接着白胸口。
-private let brim: [(Float, Float)] = [(-0.62, 0.40), (-0.44, 0.34), (-0.34, 0.29), (-0.16, 0.28), (-0.03, 0.20), (0.08, 0.20), (0.20, 0.28), (0.34, 0.33), (0.46, 0.27), (0.54, -0.15)]
+private let brim: [(Float, Float)] = [(-0.70, 0.62), (-0.52, 0.50), (-0.42, 0.44), (-0.30, 0.42), (-0.12, 0.38), (0.02, 0.30), (0.12, 0.29), (0.24, 0.36), (0.40, 0.43), (0.56, 0.38), (0.72, -0.10)]
 private func mask(_ y: Float) -> Float { for i in 1..<brim.count where y < brim[i].0 { let a = brim[i - 1], b = brim[i]; return mix(a.1, b.1, clamp((y - a.0) / (b.0 - a.0), 0, 1)) }; return brim.last!.1 }
+
+/// 鼻头有多粉。
+private func snout(_ p: V3) -> Float { smooth(0.150, 0.03, hypot(p.x * 1.15, (p.y + 0.225) * 1.25)) * (p.z > 0.5 ? 0.95 : 0) }
 
 // MARK: - 毛
 
@@ -68,11 +71,11 @@ private struct Coat {
 private extension Dice { mutating func wild(_ k: Float) -> V3 { let x = roll() - 0.5, y = roll() - 0.5, z = roll() - 0.5; return V3(x, y, z) * k } }
 
 /// 让一根毛自己长出来：先朝 d 走，越走越往下坠，碰到皮就贴着滑。
-private func fall(_ p: V3, _ way: V3, _ long: Float, steps: Int = 6, drop: Float, pull: V3 = .zero, skin: Lump? = nil, off: Float = 0.02) -> (pts: [V3], lit: [V3]) {
+private func fall(_ p: V3, _ way: V3, _ long: Float, steps: Int = 6, drop: Float, pull: V3 = .zero, skin: Lump? = nil, off: Float = 0.02, bend: V3 = .zero, turn: Float = 0) -> (pts: [V3], lit: [V3]) {
     var pts = [p], d = way; let h = long / Float(steps)
     pts.reserveCapacity(steps + 1)
     for k in 0..<steps {
-        d = unit(d + pull - V3(0, drop, 0))
+        d = unit(d + pull - V3(0, drop, 0) + bend * sin(turn + Float(k) * 6 / Float(steps) * 1.15))   // 一路上来回弯，软毛才不像稻草
         var q = pts[k] + d * h
         if let skin { let far = skin.at(q), gap = off * min(1, Float(k + 1) / 2); if far < gap { q += skin.grad(q) * (gap - far); d = unit(q - pts[k]) } }
         pts.append(q)
@@ -89,66 +92,69 @@ private func nearest(_ at: [V3], _ d: V3, _ span: Int) -> Int {
 
 private func growHead() -> SCNGeometry {
     var r = Dice(), coat = Coat()
-    let count = 46000, locks = 900
+    let count = 64000, locks = 700
     struct Plan { let root, n: V3; let long, top, out: Float; let comb: V3; let puff: Float }
     func plan(_ dir: V3) -> Plan {
-        let root = head.reach(.zero, dir), n = head.grad(root), x = root.x, y = root.y, z = root.z, ax = abs(x), out = z > 0.05 ? ax - mask(y) : 1
-        let brow = z > 0 ? smooth(0.12, 0.34, y) * smooth(0.03, 0.22, ax) * (1 - smooth(-0.01, 0.24, out)) : 0, top = smooth(0.40, 0.58, y), side = sign(x) * smooth(0, 0.16, ax), puff = smooth(0.40, 0.70, ax) * (1 - top)
-        var long = max(smooth(-0.01, 0.24, out) * (y < -0.30 && z > 0.2 ? smooth(0.0, 0.25, ax - 0.12) : 1), brow * 0.55)
-        let near = z > 0 ? smooth(0.28, 0.12, hypot(ax - EYE.x - 0.02, y - EYE.y - 0.05)) : 0; long *= 1 - near * 0.72
+        let root = head.reach(.zero, dir), n = head.grad(root), x = root.x, y = root.y, z = root.z, ax = abs(x), out = z > 0.05 || y < -0.45 ? ax - mask(y) : 1
+        let brow = z > 0 ? smooth(0.12, 0.34, y) * smooth(0.03, 0.22, ax) * (1 - smooth(-0.01, 0.24, out)) : 0, top = smooth(0.50, 0.72, y), side = sign(x) * smooth(0, 0.16, ax), puff = smooth(0.38, 0.66, ax) * (1 - top)
+        var long = max(smooth(-0.01, 0.24, out) * (y < -0.30 && z > 0.2 ? smooth(0.0, 0.25, ax - 0.16) : 1), brow * 0.50, z > 0.2 ? smooth(-0.46, -0.56, y) * 0.85 : 0)
+        let near = z > 0 ? smooth(0.24, 0.08, hypot(ax - EYE.x - 0.02, y - EYE.y + 0.01)) : 0; long *= 1 - near * 0.74
         let down = mix(mix(mix(-0.75, -0.42, puff), 0.15, brow), -0.10, top)
-        let comb = long > 0.02 ? V3(side * mix(mix(0.55, 0.8, brow), 1.0, top), down, mix(-0.30, -0.05, top)) : unit(root - V3(0, -0.22, 0.86))
+        let comb = long > 0.02 ? V3(side * mix(mix(0.55, 0.8, brow), 1.0, top), down, mix(-0.30, -0.05, top)) : unit(root - V3(0, -0.22, 0.70))
         return Plan(root: root, n: n, long: long, top: top, out: out, comb: comb, puff: puff)
     }
-    func grow(_ s: Plan, _ lean: V3, _ k: Float, _ off: Float, _ steps: Int = 6) -> (pts: [V3], lit: [V3]) {
-        let long = (0.060 + s.long * mix(mix(0.60, 0.66, s.puff), 0.52, s.top)) * k
+    func grow(_ s: Plan, _ lean: V3, _ k: Float, _ off: Float, _ steps: Int, _ bend: V3, _ turn: Float) -> (pts: [V3], lit: [V3]) {
+        let long = (0.075 + s.long * mix(mix(0.58, 0.64, s.puff), 0.50, s.top)) * k
         let d = unit(s.n * mix(0.32, 0.70 + s.top * 0.5 + s.puff * 0.45, s.long) + s.comb * 0.9 + lean * (0.18 + 0.45 * s.long))
-        return fall(s.root, d, long, steps: steps, drop: s.long * mix(mix(0.24, 0.13, s.puff), 0.34, s.top), pull: V3(s.comb.x * 0.10 * s.long, 0, s.comb.z * 0.10 * s.long), skin: head, off: off)
+        return fall(s.root, d, long, steps: steps, drop: s.long * mix(mix(0.25, 0.15, s.puff), 0.34, s.top), pull: V3(s.comb.x * 0.10 * s.long, 0, s.comb.z * 0.10 * s.long), skin: head, off: off, bend: bend, turn: turn)
     }
     // 每一绺先长一根领头的，别的往它身上靠，毛尖才会并成一缕一缕
     let at = (0..<locks).map { Fur.on($0, locks) }
-    let lead = at.map { a in let lean = r.wild(0.9), long = 0.80 + r.roll() * 0.45, tone = r.roll(); return (lean: lean, long: long, tone: tone, pts: grow(plan(a), lean, long, 0.05).pts) }
+    let lead = at.map { a in let lean = r.wild(1.1), long = 0.75 + r.roll() * 0.5, tone = r.roll(), bend = r.wild(0.75), turn = r.roll() * 6.28; return (lean: lean, long: long, tone: tone, bend: bend, turn: turn, pts: grow(plan(a), lean, long, 0.05, 6, bend, turn).pts) }
     for i in 0..<count {
         let dir = unit(Fur.on(i, count) + r.wild(0.02)), s = plan(dir), x = s.root.x, y = s.root.y, z = s.root.z, ax = abs(x)
-        if z < -0.42 || hypot(ax - EYE.x, (y - EYE.y) * 1.2) < 0.086 && z > 0 { continue }
+        if z < -0.42 || hypot(ax - EYE.x, (y - EYE.y + 0.02) * 1.6) < 0.090 && z > 0 { continue }
         let g = lead[nearest(at, dir, 70)], layer = r.roll(), lean = g.lean + r.wild(0.5 + s.puff * 1.1)
-        var (pts, lit) = grow(s, lean, g.long * (0.60 + 0.62 * r.roll()), 0.010 + layer * 0.11 * s.long, s.long > 0.3 ? 6 : 3)
+        let k = g.long * (0.60 + 0.62 * r.roll()), bend = g.bend + r.wild(0.55), turn = g.turn + r.roll() * 1.2
+        var (pts, lit) = grow(s, lean, k, 0.010 + layer * 0.11 * s.long, s.long > 0.3 ? 6 : 3, bend, turn)
         let stray: Float = r.roll() < 0.14 ? 0.15 : 1
         if s.long > 0.3 { for k in 1..<pts.count { pts[k] = lerp(pts[k], g.pts[k], mix(0.58, 0.26, s.puff) * stray * pow(Float(k) / Float(pts.count - 1), 1.3) * s.long) } }
         for k in pts.indices { pts[k].y = max(pts[k].y, -1.08) }
         // 颜色：白脸、边上一圈浅杏、外面灰棕；每绺深浅不一，外层亮里层暗
-        let white = 1 - smooth(-0.05, 0.06, s.out + r.wild(mix(0.07, 0.26, smooth(0.10, 0.34, y))).x), warm = smooth(0.20, 0.03, s.out) * smooth(0.12, 0.30, y) * (x < 0 ? 1 : 0.45), nose = smooth(0.105, 0.03, hypot(x, (y + 0.205) * 1.25)) * (z > 0.6 ? 0.8 : 0)
-        let shade = clamp(0.25 + g.tone * 0.45 + r.roll() * 0.35 + layer * 0.15, 0, 1.15), patch = z > 0 ? 0.85 * smooth(0.27, 0.05, hypot((ax - 0.38) * 1.15, (y + 0.05) * 0.85) + r.wild(0.12).x) : 0
+        let white = 1 - smooth(-0.05, 0.06, s.out + r.wild(mix(0.07, 0.26, smooth(0.10, 0.34, y))).x), warm = smooth(0.20, 0.03, s.out) * smooth(0.12, 0.30, y) * (x < 0 ? 1 : 0.45), nose = snout(s.root)
+        let shade = clamp(0.42 + g.tone * 0.38 + r.roll() * 0.16 + layer * 0.14, 0, 1.1), patch = z > 0 ? 0.85 * smooth(0.27, 0.05, hypot((ax - 0.44) * 1.05, (y + 0.02) * 0.80) + r.wild(0.10).x) : 0
         var color = lerp(lerp(DEEP, TAUPE, shade), lerp(GREY, ASH, shade), s.top)
-        let pale = smooth(0.34, 0.68, ax + r.wild(0.10).x) * smooth(0.40, 0.05, y) * 0.80 + smooth(-0.10, -0.40, y) * 0.65
+        let pale = smooth(0.34, 0.68, ax + r.wild(0.10).x) * smooth(0.40, 0.05, y) * 0.80 + smooth(0.02, -0.38, y + r.wild(0.12).x) * 0.80
         color = lerp(color, CREAM, clamp(pale, 0, 0.90))             // 腮帮子外圈、下边越来越浅
         color = lerp(color, lerp(GREY, ASH, shade * 0.35), patch)    // 眼睛埋在一块深灰里
         color = lerp(lerp(lerp(color, PEACH, warm * 0.75), WHITE, white), PINK, nose * 0.85)
-        coat.strand(pts, lit, wide: mix(0.0066, mix(0.0052, 0.0044, s.puff), s.long) * (0.75 + r.roll() * 0.5), color: color, ao: mix(1, mix(0.72, 1, layer), s.long), loose: s.long * (0.9 - 0.5 * s.top) + 0.05)
+        let chin = z > 0 ? smooth(-0.40, -0.55, y) : 0   // 下巴那把毛按朝前受光
+        if chin > 0 { lit = lit.map { unit(lerp($0, V3($0.x * 0.5, 0.25, 0.9), chin)) } }
+        coat.strand(pts, lit, wide: mix(0.0060, 0.0042, s.long) * (0.75 + r.roll() * 0.5), color: color, ao: mix(1, mix(0.86, 1, layer), s.long), loose: s.long * (0.9 - 0.5 * s.top) + 0.05)
     }
     // 鼻缝和嘴：几道细细的深粉，贴在皮上
     func line(_ p: [(Float, Float)], _ wide: Float) {
-        let q = p.map { a in let q = head.reach(V3(0, a.1, 0), unit(V3(a.0, 0, 0.8))); return q + head.grad(q) * 0.030 }
+        let q = p.map { a in let q = head.reach(V3(0, a.1, 0), unit(V3(a.0, 0, 0.8))); return q + head.grad(q) * 0.062 }
         for w: Float in [0, 0.004, -0.004] { coat.strand(q.map { $0 + V3(0, w, 0) }, [V3(0, 0.3, 0.95)], wide: wide, color: SEAM, loose: 0, taper: 0.5) }
     }
-    for s: Float in [-1, 1] { line([(0, -0.242), (s * 0.020, -0.232), (s * 0.042, -0.216), (s * 0.058, -0.208)], 0.0085); line([(0, -0.286), (s * 0.022, -0.302), (s * 0.040, -0.308), (s * 0.056, -0.310)], 0.0045) }
-    line([(0, -0.238), (0, -0.255), (0, -0.272), (0, -0.288)], 0.0085)
+    for s: Float in [-1, 1] { line([(0, -0.300), (s * 0.030, -0.286), (s * 0.060, -0.262), (s * 0.082, -0.236)], 0.0080); line([(0, -0.352), (s * 0.014, -0.370), (s * 0.030, -0.384), (s * 0.046, -0.394)], 0.0045) }
+    line([(0, -0.296), (0, -0.315), (0, -0.335), (0, -0.354)], 0.0100)
     // 胡子
-    for i in 0..<16 { let s: Float = i % 2 == 1 ? 1 : -1, k = Float(i >> 1), p = head.reach(V3(s * 0.10, -0.22 - k * 0.012, 0.5), unit(V3(s * 0.75, 0, 0.6))); coat.strand(fall(p, unit(V3(s, 0.25 - k * 0.09, 0.30)), 0.50 + r.roll() * 0.25, drop: 0.05).pts, [V3(0, 0.6, 0.8)], wide: 0.0032, color: WHITE, loose: 0.4) }
+    for i in 0..<16 { let s: Float = i % 2 == 1 ? 1 : -1, k = Float(i >> 1), p = head.reach(V3(s * 0.16, -0.28 - k * 0.014, 0.4), unit(V3(s * 0.75, 0, 0.6))); coat.strand(fall(p, unit(V3(s, 0.25 - k * 0.09, 0.30)), 0.50 + r.roll() * 0.25, drop: 0.05).pts, [V3(0, 0.6, 0.8)], wide: 0.0022, color: WHITE, loose: 0.4) }
     // 头顶那撮：从中间分开，乱七八糟往两边倒，三成往上炸，三成搭到脑门前面。随机数重新起头：前面差一根毛，后面就全错开了，两个版本会长得不一样
     r = Dice()
     for j in 0..<64 {
-        let x = (r.roll() - 0.5) * 0.52, z = 0.06 + r.roll() * 0.32, p = head.reach(V3(x, 0, z), V3(0, 1, 0)), s = sign(x + (r.roll() - 0.5) * 0.25)
+        let x = (r.roll() - 0.5) * 0.66, z = 0.06 + r.roll() * 0.32, p = head.reach(V3(x, 0, z), V3(0, 1, 0)), s = sign(x + (r.roll() - 0.5) * 0.25)
         let a = r.roll(), b = r.roll(), c = r.roll()
         var d = unit(V3(s * (0.25 + a * 0.7), 1.1 + b * 1.0, (c - 0.25) * 1.0))
-        let long = 0.46 + pow(r.roll(), 1.5) * 0.60, tone = r.roll(), up: Float = j % 10 < 3 ? 0.35 : 1, front = j % 10 > 6, pull = V3(s * 0.05, 0, front ? 0.07 : 0.03)
+        let long = (0.46 + pow(r.roll(), 1.5) * 0.60) * (j % 10 > 6 ? 0.72 : j % 10 < 3 ? 1.25 : 1), tone = r.roll(), bend = r.wild(0.9), turn = r.roll() * 6.28, up: Float = j % 10 < 3 ? 0.35 : 1, front = j % 10 > 6, pull = V3(s * 0.05, 0, front ? 0.07 : 0.03)
         if up < 1 { d.x *= 0.6 }
         if front { d = unit(V3(d.x * 0.8, 0.45, 0.8)) }
-        let g = fall(p, d, long, steps: 8, drop: (0.13 + r.roll() * 0.20) * up, pull: pull, skin: head, off: 0.13).pts
+        let g = fall(p, d, long, steps: 8, drop: (0.13 + r.roll() * 0.20) * up, pull: pull, skin: head, off: 0.13, bend: bend, turn: turn).pts
         for _ in 0..<62 {
-            let q = p + r.wild(0.10), e = unit(d + r.wild(0.35)), h = fall(q, e, long * (0.55 + r.roll() * 0.65), steps: 8, drop: 0.22 * up, pull: pull, skin: head, off: 0.10), shade = r.roll()
-            let pts = h.pts.enumerated().map { k, a in lerp(a, g[k], 0.75 * pow(Float(k) / 8, 0.8)) }
-            coat.strand(pts, h.lit, wide: 0.0046 * (0.75 + r.roll() * 0.5), color: lerp(GREY, lerp(ASH, TAUPE, 0.4), clamp(0.20 + tone * 0.55 + shade * 0.4, 0, 1.15)), ao: 0.72 + 0.28 * shade)
+            let q = p + r.wild(0.10), e = unit(d + r.wild(0.35)), k = long * (0.55 + r.roll() * 0.65), h = fall(q, e, k, steps: 8, drop: 0.22 * up, pull: pull, skin: head, off: 0.10, bend: bend + r.wild(0.5), turn: turn), shade = r.roll()
+            let pts = h.pts.enumerated().map { k, a in lerp(a, g[k], 0.60 * pow(Float(k) / 8, 0.8)) }
+            coat.strand(pts, h.lit, wide: 0.0038 * (0.75 + r.roll() * 0.5), color: lerp(GREY, lerp(ASH, TAUPE, 0.4), clamp(0.35 + tone * 0.50 + shade * 0.2, 0, 1.1)), ao: 0.72 + 0.28 * shade)
         }
     }
     // 耳朵：背面一层，边上长穗子垂下来，里面斜着几缕细毛
@@ -159,12 +165,12 @@ private func growHead() -> SCNGeometry {
             let d0 = unit(a.side * (s * (up ? 1.0 : 0.75)) + a.along * (up ? 1.1 : 0.75) + a.front * (rim ? (up ? -0.8 : -0.05) : -0.9))
             let base: Float = rim ? (up ? 0.12 + 0.66 * smooth(0.50, 0.95, t) : 0.30 + 0.45 * t) : 0.22, long = base * (0.75 + r.roll() * 0.5)
             let drop: Float = rim ? (up ? mix(0.02, 0.26, smooth(0.2, 0.9, t)) : 0.26) + 0.08 * r.roll() : 0.16
-            let g = fall(a.p, unit(d0 + r.wild(0.5)), long, steps: 8, drop: drop).pts
+            let bend = r.wild(0.7), turn = r.roll() * 6.28, g = fall(a.p, unit(d0 + r.wild(0.5)), long, steps: 8, drop: drop, bend: bend, turn: turn).pts
             for _ in 0..<52 {
                 let bt = clamp(t + (r.roll() - 0.5) * 0.09, 0, 1), bs = rim ? s * (0.92 + r.roll() * 0.12) : clamp(s + (r.roll() - 0.5) * 0.3, -1, 1), b = ear(e, bt, bs).p, way = unit(d0 + r.wild(0.60))
-                let h = fall(b, way, long * (0.38 + r.roll() * 0.85), steps: 8, drop: drop).pts, shade = r.roll()
+                let k = long * (0.38 + r.roll() * 0.85), h = fall(b, way, k, steps: 8, drop: drop, bend: bend + r.wild(0.4), turn: turn).pts, shade = r.roll()
                 let pts = h.enumerated().map { k, q in lerp(q, g[k] + (b - a.p) * 0.35, 0.55 * Float(k) / 8) }
-                coat.strand(pts, [unit(V3(b.x * 0.4, 0.5, 0.75))], wide: 0.0046 * (0.75 + r.roll() * 0.5), color: lerp(lerp(GREY, DEEP, 0.5), lerp(ASH, TAUPE, 0.5), clamp(0.25 + tone * 0.5 + shade * 0.45, 0, 1.2)), ao: rim ? 0.78 + 0.22 * shade : 0.6)
+                coat.strand(pts, [unit(V3(b.x * 0.4, 0.5, 0.75))], wide: 0.0038 * (0.75 + r.roll() * 0.5), color: lerp(lerp(GREY, DEEP, 0.5), lerp(ASH, TAUPE, 0.5), clamp(0.35 + tone * 0.5 + shade * 0.25, 0, 1.15)), ao: rim ? 0.78 + 0.22 * shade : 0.6)
             }
         }
         for _ in 0..<200 {   // 耳朵里的细毛
@@ -181,16 +187,17 @@ private func growHead() -> SCNGeometry {
 
 private func growBody() -> SCNGeometry {
     var r = Dice(), coat = Coat()
-    let count = 26000, locks = 620, at = (0..<locks).map { Fur.on($0, locks) }
-    let lead = at.map { _ in (lean: r.wild(1.1), long: 0.75 + r.roll() * 0.5, tone: r.roll()) }
+    let count = 34000, locks = 520, at = (0..<locks).map { Fur.on($0, locks) }
+    let lead = at.map { _ in (lean: r.wild(1.1), long: 0.75 + r.roll() * 0.5, tone: r.roll(), bend: r.wild(0.8), turn: r.roll() * 6.28) }
     for i in 0..<count {
         let dir = unit(Fur.on(i, count) + r.wild(0.03))
         if dir.z < -0.45 || dir.y < -0.75 { continue }
         let root = body.reach(BODY, dir), n = body.grad(root), g = lead[nearest(at, dir, 48)], layer = r.roll(), d = unit(n + V3(root.x * 0.4, -0.35, 0.1) + g.lean * 0.55 + r.wild(0.9))
-        var h = fall(root, d, 0.42 * g.long * (0.55 + r.roll() * 0.65), steps: 4, drop: 0.17, skin: body, off: 0.01 + layer * 0.08)
+        let k = 0.42 * g.long * (0.55 + r.roll() * 0.65)
+        var h = fall(root, d, k, steps: 4, drop: 0.17, skin: body, off: 0.01 + layer * 0.08, bend: g.bend + r.wild(0.6), turn: g.turn)
         for k in h.pts.indices { h.pts[k].y = max(h.pts[k].y, -1.12 + 0.02 * r.roll()) }
-        let wide = 0.0056 * (0.75 + r.roll() * 0.5), white = lerp(CREAM, WHITE, clamp(0.25 + g.tone * 0.4 + r.roll() * 0.5, 0, 1)), brown = lerp(UMBER, TAN, clamp(g.tone * 0.6 + r.roll() * 0.5, 0, 1.1))
-        coat.strand(h.pts, h.lit, wide: wide, color: lerp(white, brown, tan(root + r.wild(0.10))), ao: mix(0.72, 1, layer), loose: 0.45)
+        let wide = 0.0044 * (0.75 + r.roll() * 0.5), white = lerp(CREAM, WHITE, clamp(0.25 + g.tone * 0.4 + r.roll() * 0.5, 0, 1)), brown = lerp(UMBER, TAN, clamp(g.tone * 0.6 + r.roll() * 0.5, 0, 1.1))
+        coat.strand(h.pts, h.lit, wide: wide, color: lerp(white, brown, tan(root + r.wild(0.10))), ao: mix(0.86, 1, layer), loose: 0.45)
     }
     for s: Float in [-1, 1] { let f = leg(s); for i in 0..<3200 {
         let p = f.reach(inLeg(s), unit(Fur.on(i, 3200) + r.wild(0.05))), n = f.grad(p)
@@ -222,11 +229,11 @@ private func hide(_ f: Lump, _ c: V3, _ paint: (V3) -> V3) -> SCNGeometry { shee
 /// 柔光从左上来，毛有丝一样的反光（顺着毛的方向算），毛根暗、毛尖亮。
 private let light = """
     float3 l = normalize(float3(-0.45, 0.78, 0.62)), v = normalize(float3(0.0, 0.18, 0.98)), h = normalize(l + v);
-    float3 sky = mix(float3(0.54, 0.48, 0.45), float3(0.74, 0.74, 0.76), n.y * 0.5 + 0.5);
+    float3 sky = mix(float3(0.72, 0.66, 0.61), float3(0.76, 0.76, 0.78), n.y * 0.5 + 0.5);
     float sun = saturate((dot(n, l) + 0.40) / 1.40);
-    float3 c = albedo * (sky * 0.62 + sun * float3(1.0, 0.97, 0.92) * 0.62) * mix(mix(0.92, 0.34, deep), 1.06, smoothstep(0.0, 0.62, u)) * ao;
+    float3 c = albedo * (sky * 0.62 + sun * float3(1.0, 0.97, 0.92) * 0.62) * mix(mix(0.94, 0.58, deep), 1.04, smoothstep(0.0, 0.62, u)) * ao;
     float a = dot(t, h), s1 = pow(sqrt(max(0.0, 1.0 - a * a)), 48.0), b = dot(normalize(t + n * 0.22), h), s2 = pow(sqrt(max(0.0, 1.0 - b * b)), 12.0);
-    c += (float3(0.10) * s1 + albedo * 0.20 * s2) * silk * sun * smoothstep(0.1, 0.6, u) * ao;
+    c += (float3(0.035) * s1 + albedo * 0.12 * s2) * silk * sun * smoothstep(0.1, 0.6, u) * ao;
     """ + paint("c")
 
 private func furry() -> SCNMaterial {
@@ -264,7 +271,7 @@ private func leather() -> SCNMaterial {
     let m = SCNMaterial(); m.lightingModel = .constant; m.isDoubleSided = true
     m.shaderModifiers = [
         .geometry: "#pragma varyings\nfloat3 vn;\nfloat3 vc;\n#pragma body\nout.vn = (scn_node.modelTransform * float4(_geometry.normal, 0)).xyz; out.vc = _geometry.color.rgb;",
-        .fragment: "#pragma body\nfloat3 n = normalize(in.vn), t = n, albedo = in.vc; float u = 0.3, ao = 0.85, deep = 0.3, silk = 0.0;" + light,
+        .fragment: "#pragma body\nfloat3 n = normalize(in.vn), t = n, albedo = in.vc; float u = 0.45, ao = 0.95, deep = 0.2, silk = 0.0;" + light,
     ]
     return m
 }
@@ -273,7 +280,7 @@ private func leather() -> SCNMaterial {
 
 final class Rabbit: Doll, @unchecked Sendable {
     /// 睡眼惺忪地睁着多少。
-    private static let lid = -0.52
+    private static let lid = -0.32
 
     let scene = SCNScene(), camera = SCNNode()
     private let trunk = SCNNode(), face = SCNNode(), fur = furry(), iris = glass(0.35)
@@ -286,14 +293,14 @@ final class Rabbit: Doll, @unchecked Sendable {
         put(growBody(), fur, trunk); put(hide(body, BODY) { lerp(CREAM, UMBER, tan($0)) }, skin, trunk)
         for s: Float in [-1, 1] { put(hide(leg(s), inLeg(s)) { _ in CREAM }, skin, trunk) }
         put(growHead(), fur, face)
-        put(hide(head, .zero) { q in q.z > 0.05 && abs(q.x) < mask(q.y) + 0.04 ? CREAM : q.y > 0.30 && q.z > 0 ? TAUPE : lerp(DEEP, TAUPE, 0.4) }, skin, face)
+        put(hide(head, .zero) { q in q.z > 0.05 && abs(q.x) < mask(q.y) + 0.04 ? lerp(WHITE, PINK, snout(q) * 0.85) : q.y > 0.30 && q.z > 0 ? TAUPE : lerp(DEEP, TAUPE, 0.4) }, skin, face)
         for e in ears { put(sheet(12, 24) { u, v in let s = u * 2 - 1, a = ear(e, 1 - v, s); return (a.p, unit(a.front - a.side * (s * 0.8)), INNER * (0.45 + 0.4 * abs(s))) }, skin, face) }
         // 眼睛：深色的珠子，上面一片眼皮，边上一道深色的睫毛，平时半搭着
         for s: Float in [-1, 1] {
-            let at = head.reach(V3(0, EYE.y, 0), unit(V3(s * EYE.x, 0, 0.50))), n = head.grad(at), o = SCNNode(), ball = SCNSphere(radius: 0.099)
+            let at = head.reach(V3(0, EYE.y, 0), unit(V3(s * EYE.x, 0, 0.50))), n = head.grad(at), o = SCNNode(), ball = SCNSphere(radius: 0.093)
             o.simdPosition = at - n * 0.042; o.simdOrientation = simd_quatf(from: V3(0, 0, 1), to: n); face.addChildNode(o)
             ball.segmentCount = 40; put(ball, iris, o)
-            let m = put(sheet(32, 16) { u, v in let d = onBall(u, v / 2); return (d * 0.106, d, v > 0.86 ? INNER * 0.5 : lerp(DEEP, TAUPE, 0.15)) }, skin, o); m.eulerAngles.z = CGFloat(s) * -0.05; lids.append(m)
+            let m = put(sheet(32, 16) { u, v in let d = onBall(u, v / 2); return (d * 0.100, d, v > 0.86 ? INNER * 0.5 : lerp(DEEP, TAUPE, 0.15)) }, skin, o); m.eulerAngles.z = CGFloat(s) * -0.05; lids.append(m)
         }
         let shade = shadow(); shade.scale = SCNVector3(1.25, 1.25, 1); shade.position = SCNVector3(0.22, -1.13, -0.25)
         for n in [shade, trunk, face, camera] { scene.rootNode.addChildNode(n) }
@@ -314,7 +321,7 @@ final class Rabbit: Doll, @unchecked Sendable {
         iris.setValue(CGPoint(x: eyes.x, y: eyes.y), forKey: "gaze")
         trunk.scale = SCNVector3(1 + breath * 0.006, 1 + breath * 0.010, 1 + breath * 0.006)
         face.position = SCNVector3(Double(HEAD.x) + turn.x * 0.06, Double(HEAD.y) + breath * 0.010 + turn.y * 0.03, Double(HEAD.z))
-        face.eulerAngles = SCNVector3(-turn.y * 0.32 + 0.04, turn.x * 0.62, roll - 0.07 - turn.x * 0.05)
+        face.eulerAngles = SCNVector3(-turn.y * 0.32 + 0.04, turn.x * 0.62 + 0.10, roll - 0.11 - turn.x * 0.05)
         for i in 0..<2 {
             close[i] += ((wink[i] || blink ? 0.95 : Self.lid - eyes.y * 0.22) - close[i]) * min(1, dt * 26)
             lids[i].eulerAngles.x = close[i]
