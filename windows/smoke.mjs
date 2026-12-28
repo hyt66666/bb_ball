@@ -78,7 +78,7 @@ try {
     await tap(0x28); await tap(0x27); await tap(0x26); await tap(0x0d)
     check('右键菜单换成长毛兔', await until(async () => (await now()).skin === 3), JSON.stringify(await now()))
     await sleep(1500); shot('rabbit.png')
-    const d = await box(); check('兔子大一圈，身子还在原地', d.w === 208 && d.h === 188 && near(d.x + 99, c.x + 53, 3) && near(d.y + 188, c.y + 112, 3), JSON.stringify(d))
+    const d = await box(); check('兔子大一圈，身子还在原地', d.w === 256 && d.h === 216 && near(d.x + 118, c.x + 53, 3) && near(d.y + 216, c.y + 112, 3), JSON.stringify(d))
   }
 
   // 关掉再开：颜色、位置还在；收起来以后再开一次，它就出来

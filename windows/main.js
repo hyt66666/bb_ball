@@ -6,7 +6,7 @@ const fs = require('fs'), path = require('path')
 
 const names = ['雾蓝', '奶白', '樱粉', '长毛兔']                   // 和 puff.js 里的 skins 对着
 // 窗口多大，身子的圆心（从左上角量）和半径；兔子比毛球大一圈
-const BALL = {w: 124, h: 112, x: 53, y: 60, r: 44}, RABBIT = {w: 208, h: 188, x: 99, y: 104, r: 76}, shape = (skin = saved.skin) => skin === 3 ? RABBIT : BALL
+const BALL = {w: 124, h: 112, x: 53, y: 60, r: 44}, RABBIT = {w: 256, h: 216, x: 118, y: 118, r: 84}, shape = (skin = saved.skin) => skin === 3 ? RABBIT : BALL
 const file = path.join(app.getPath('userData'), 'settings.json')
 let saved = {on: true, skin: 0}, win, tray, grab, solid = false, last = '', at = {x: 0, y: 0}
 const winked = [0, 0]

@@ -173,8 +173,8 @@ struct Skin {
     ]
     static func at(_ i: Int) -> Skin { all[min(max(i, 0), all.count - 1)] }
     /// 窗口多大；身子的圆心（从左下角量）和半径，鼠标到了里面才接。
-    var size: CGSize { rabbit ? CGSize(width: 208, height: 188) : CGSize(width: 124, height: 112) }
-    var body: (x: Double, y: Double, r: Double) { rabbit ? (99, 84, 76) : (53, 52, 44) }
+    var size: CGSize { rabbit ? CGSize(width: 256, height: 216) : CGSize(width: 124, height: 112) }
+    var body: (x: Double, y: Double, r: Double) { rabbit ? (118, 98, 84) : (53, 52, 44) }
 }
 func linear(_ h: Int) -> SCNVector3 { func f(_ v: Int) -> Double { let c = Double(v & 255) / 255; return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }; return SCNVector3(f(h >> 16), f(h >> 8), f(h)) }
 
@@ -406,7 +406,7 @@ struct PuffView: NSViewRepresentable {
 /// 说明图：一行一个样子，依次是正着看、往左看、往右上看、眨左眼、眨右眼。
 @MainActor func drawFaces(to path: String) throws {
     let all: [(SIMD2<Double>, [Bool])] = [(.zero, [false, false]), ([-0.9, 0.1], [false, false]), ([0.65, 0.65], [false, false]), (.zero, [true, false]), (.zero, [false, true])]
-    let w = 300, h = 270, ball = sculpt(rabbit: false), rabbit = sculpt(rabbit: true)
+    let w = 320, h = 270, ball = sculpt(rabbit: false), rabbit = sculpt(rabbit: true)
     try save(path, w * all.count, h * Skin.all.count) {
         for (r, bg) in [0xe3e8ee, 0xe9e4db, 0x2a2c34, 0xcfd8d3].enumerated() {
             for (c, x) in all.enumerated() {

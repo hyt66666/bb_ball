@@ -270,7 +270,7 @@ window.check = {
   now: () => ({...now, frames, gpu: renderer.getContext().getParameter(renderer.getContext().VERSION)}),
   faces() {
     clearInterval(timer)
-    const all = [[[0, 0], [false, false]], [[-0.9, 0.1], [false, false]], [[0.65, 0.65], [false, false]], [[0, 0], [true, false]], [[0, 0], [false, true]]], w = 300, h = 270
+    const all = [[[0, 0], [false, false]], [[-0.9, 0.1], [false, false]], [[0.65, 0.65], [false, false]], [[0, 0], [true, false]], [[0, 0], [false, true]]], w = 320, h = 270
     const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = w * all.length; c.height = h * skins.length
     renderer.setPixelRatio(2); renderer.setSize(w, h); x.imageSmoothingQuality = 'high'
     ;['#e3e8ee', '#e9e4db', '#2a2c34', '#cfd8d3'].forEach((bg, r) => { const puff = puffFor(r); puff.camera.aspect = w / h; puff.camera.updateProjectionMatrix(); all.forEach(([look, wink], i) => {
