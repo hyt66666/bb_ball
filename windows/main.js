@@ -1,11 +1,11 @@
 // Windows 版的外壳：一个透明、置顶、不抢焦点的小窗口，加一个托盘图标。长什么样在 puff.js。
-// 行为和 Mac 版 Sources/Pet.swift 一样：眼睛跟着鼠标，点左右键眨眼，能拖，能换颜色。
+// 行为和 Mac 版 Sources/Pet.swift 一样：眼睛跟着鼠标，点左右键眨眼，能拖，能换样子。
 
 const {app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, screen} = require('electron')
 const fs = require('fs'), path = require('path')
 
 const W = 124, H = 112, CENTER = {x: 53, y: 60}, REACH = 44   // 身子的圆心和半径
-const names = ['雾蓝', '奶白', '樱粉']                         // 和 puff.js 里的 skins 对着
+const names = ['雾蓝', '奶白', '樱粉', '长毛兔']                   // 和 puff.js 里的 skins 对着
 const file = path.join(app.getPath('userData'), 'settings.json')
 let saved = {on: true, skin: 0}, win, tray, grab, solid = false, last = '', at = {x: 0, y: 0}
 const winked = [0, 0]
@@ -65,7 +65,7 @@ function show(on) {
   tell({}); menus()
 }
 
-const colors = () => ({label: '换颜色', submenu: names.map((label, skin) => ({label, type: 'radio', checked: saved.skin === skin, click: () => { save({skin}); tell({}); menus() }}))})
+const colors = () => ({label: '换样子', submenu: names.map((label, skin) => ({label, type: 'radio', checked: saved.skin === skin, click: () => { save({skin}); tell({}); menus() }}))})
 function menus() {
   tray.setContextMenu(Menu.buildFromTemplate([
     {label: '放在桌面上', type: 'checkbox', checked: saved.on, click: () => show(!saved.on)}, colors(), {type: 'separator'}, {label: '退出', click: () => app.quit()},

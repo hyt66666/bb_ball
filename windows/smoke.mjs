@@ -1,4 +1,4 @@
-// 走查：把程序真的跑起来，从调试端口看它的状态。在 Windows 上还会真的动鼠标：跟随、眨眼、拖动、点透、换颜色、收起来。
+// 走查：把程序真的跑起来，从调试端口看它的状态。在 Windows 上还会真的动鼠标：跟随、眨眼、拖动、点透、换样子、收起来。
 // 用法：node smoke.mjs <程序> [启动参数…]；截图放在 dist/smoke/
 
 import {spawn, execFileSync} from 'node:child_process'
@@ -72,12 +72,12 @@ try {
     check('能拖走，大小不变', near(c.x, b.x - 300, 4) && near(c.y, b.y - 200, 4) && c.w === b.w && c.h === b.h, JSON.stringify(c))
     check('位置记住了', near(s.x, c.x) && near(s.y, c.y), JSON.stringify(s))
 
-    // 右键菜单：往下走到「换颜色」，进去选最后一个
+    // 右键菜单：往下走到「换样子」，进去选最后一个
     const key = u.func('void __stdcall keybd_event(uint8, uint8, uint, uintptr_t)'), tap = async v => { key(v, 0, 0, 0); await sleep(40); key(v, 0, 2, 0); await sleep(250) }
     go(c.x + 53, c.y + 60); await sleep(300); await click(8, 16); await sleep(700); shot('menu.png')
     await tap(0x28); await tap(0x27); await tap(0x26); await tap(0x0d)
-    check('右键菜单换成樱粉', await until(async () => (await now()).skin === 2), JSON.stringify(await now()))
-    await sleep(500); shot('pink.png')
+    check('右键菜单换成长毛兔', await until(async () => (await now()).skin === 3), JSON.stringify(await now()))
+    await sleep(500); shot('rabbit.png')
   }
 
   // 关掉再开：颜色、位置还在；收起来以后再开一次，它就出来

@@ -103,6 +103,6 @@ struct PetView: View {
 struct SkinPicker: View {
     @ObservedObject var pet: Pet
     var body: some View {
-        Picker("换颜色", selection: Binding(get: { pet.skin }, set: { pet.skin = $0 })) { ForEach(Skin.all.indices, id: \.self) { Text(Skin.all[$0].name).tag($0) } }
+        Picker("换样子", selection: Binding(get: { pet.skin }, set: { pet.skin = $0 })) { ForEach(Skin.all.indices, id: \.self) { Text(Skin.all[$0].name).tag($0) } }
     }
 }
