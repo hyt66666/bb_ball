@@ -9,11 +9,13 @@ Mac 和 Windows 桌面上的一个毛团子：比拇指大一点，在原地滚�
 - 眼珠跟着鼠标转，身子慢半拍跟着扭。
 - 点鼠标左键它眨左眼，点右键眨右眼，点在哪个窗口上都算。
 - 按住能拖走，位置会记住。
-- 右键它，或者点菜单栏（Windows 是托盘）上的图标，能换样子：雾蓝、奶白、樱粉三种毛球，还有一只长毛兔。
-- 右键勾上「跟着打字」：一打字，它面前就摆出一块小键盘，两只爪子跟着敲，按的字从头顶蹦出来；停几秒键盘自己收走。键位照着真键盘摆（Mac 版是苹果键盘，Windows 版是 Windows 键盘），朝着它自己放，按哪个，哪个就陷下去变灰。默认关着。蹦出来的字能挑颜色和大小：右键「字的颜色」「字的大小」。
+- 右键它，或者点菜单栏（Windows 是托盘）上的图标，能换样子：十二种颜色的毛球（见下图），还有一只长毛兔。
+- 右键勾上「跟着打字」：一打字，它面前就摆出一块小键盘，两只爪子跟着敲，按的字从头顶蹦出来；停几秒键盘自己收走。键位照着真键盘摆（Mac 版是苹果键盘，Windows 版是 Windows 键盘），朝着它自己放，按哪个，哪个就陷下去变灰。默认关着。蹦出来的字能挑颜色和大小：右键「字的颜色 → 调色盘…」，一边拖它一边蹦给你看，不想挑就勾「跟着毛色」；大小在「字的大小」里。
 - 右键「收起来」；想叫回来，在菜单栏或托盘里勾上「放在桌面上」，或者再打开一次应用。
 
 它浮在所有窗口上面，不抢焦点，身子以外的空白处点得透。系统开了「减弱动态效果」（Windows 是关掉「动画效果」）它就不动。不联网。
+
+![十二种颜色的毛球，从左到右、从上到下：雾蓝、奶白、樱粉、银灰、石墨、香槟金、焦糖、鼠尾草、祖母绿、烟紫、酒红、午夜蓝](docs/colors.png)
 
 ![打字的时候：小键盘摆出来，爪子跟着敲，字从头顶蹦出来](docs/typing.png)
 
@@ -54,14 +56,14 @@ swift local-sign.swift
 Mac 版是 Swift 写的：
 
 - `Sources/Fuzz.swift`：长什么样。三万根毛、眼睛和嘴都是代码算出来的，没有图片和模型文件。加颜色就在 `Skin.all` 里加一行。`Sources/Rabbit.swift` 是长毛兔：头、身子、耳朵捏成什么形状，十来万根长毛怎么垂下来，哪里白哪里灰哪里黄。
-- `Sources/Desk.swift`：小键盘、爪子怎么敲、字怎么蹦；`Sources/Keys.swift`：听键盘。
+- `Sources/Desk.swift`：小键盘、爪子怎么敲、字怎么蹦；`Sources/Keys.swift`：听键盘；`Sources/Palette.swift`：挑字的颜色，用系统的调色盘。
 - `Sources/Pet.swift`：摆在哪、怎么拖、怎么跟着鼠标。
 - `Sources/Main.swift`：启动和菜单栏。
 - `build.sh`：编译、画图标、打包、安装。`local-sign.swift`：建自己的签名证书。
 
 Windows 版在 `windows/`，用 Electron 和 Three.js 写，毛的长法、颜色、光和 Mac 版是同一套算法，改了一边另一边要跟着改：
 
-- `puff.js`：长什么样，对应 `Fuzz.swift`；`rabbit.js` 是长毛兔，对应 `Rabbit.swift`；`desk.js` 是小键盘和爪子，对应 `Desk.swift`；`keys.js` 听键盘，对应 `Keys.swift`。
+- `puff.js`：长什么样，对应 `Fuzz.swift`；`rabbit.js` 是长毛兔，对应 `Rabbit.swift`；`desk.js` 是小键盘和爪子，对应 `Desk.swift`；`keys.js` 听键盘，对应 `Keys.swift`；`palette.html`、`palette.js` 是调色盘，对应 `Palette.swift`。
 - `main.js`：窗口、拖动、鼠标和托盘，对应 `Pet.swift`。
 - `smoke.mjs`：走查，把程序跑起来真的动鼠标、按键盘试一遍。
 - 改完推到 `main`，GitHub 会在 Windows 上打包、走查，全过了才更新下载。本机调试：`cd windows && npm ci && npm start`。

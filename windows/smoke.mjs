@@ -17,8 +17,8 @@ const until = async (f, ms = 5000) => { for (const end = Date.now() + ms; Date.n
 
 const start = () => spawn(exe, [...args, `--remote-debugging-port=${port}`, `--user-data-dir=${data}`], {stdio: 'inherit'})
 /// 连上页面，返回一个能在里面算东西的函数。
-async function connect(ms = 60000) {
-  const page = await until(async () => (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(p => p.type === 'page' && p.webSocketDebuggerUrl), ms)
+async function connect(ms = 60000, file = 'index.html') {
+  const page = await until(async () => (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(p => p.type === 'page' && p.url.endsWith(file) && p.webSocketDebuggerUrl), ms)
   if (!page) throw new Error('程序没起来')
   const ws = new WebSocket(page.webSocketDebuggerUrl), wait = new Map(); let id = 0
   await new Promise((r, no) => { ws.onopen = r; ws.onerror = no })
@@ -108,12 +108,12 @@ try {
     heard = async f => { await app.run('window.heard = []; window.listening ??= (pet.key(k => window.heard.push(k)), true); 1'); await f(); await sleep(400); const all = await app.run('window.heard'); keysHeard = all.map(k => k.key); return all.map(k => k.text) }
     const off = await heard(async () => { await press(0x48); await press(0x49) }); check('没开「跟着打字」，按键它不听', off.length === 0, JSON.stringify(off))
   }
-  png('faces.png', await app.run('check.faces()'))
+  png('faces.png', await app.run('check.faces()')); png('colors.png', await app.run('check.colors()'))
   await quit()
   await until(() => child.exitCode !== null, 15000)
 
   // 跟着打字：窗口往外多留一圈，身子不挪
-  fs.writeFileSync(prefs, JSON.stringify({on: true, skin: 0, x: 200, y: 200, type: true, ink: 3, size: 2}))
+  fs.writeFileSync(prefs, JSON.stringify({on: true, skin: 0, x: 200, y: 200, type: true, color: 0xe5383b, size: 2}))
   child = start(); app = await connect(); await until(async () => (await now()).frames > 5, 30000); await sleep(800)
   const y = await box(); check('跟着打字，窗口多留一圈', y.w === 140 && y.h === 174 && near(y.x, 188) && near(y.y, 160), JSON.stringify(y))
   if (win) {
@@ -136,6 +136,21 @@ try {
   const look = await app.run('(s => s.color + " " + s.fontSize)(getComputedStyle(document.querySelector(".pop")))'); check('字的颜色和大小按选的来', look === 'rgb(229, 56, 59) 26px', look)
   png('typing-page.png', (await app.send('Page.captureScreenshot', {format: 'png'})).result.data)
   await sleep(1500); check('飘完就没了', await app.run('document.querySelectorAll(".pop").length') === 0)
+
+  // 调色盘：打开、拖一下、填色号，字的颜色当场跟着变，还记得住
+  await app.run('pet.mixer()'); const mix = await connect(15000, 'palette.html'); await sleep(500)
+  check('调色盘打开就是现在的颜色', await mix.run('document.getElementById("hex").value') === '#e5383b')
+  const at = async (id, x, y) => { const r = await mix.run(`(r => [r.x, r.y, r.width, r.height])(document.getElementById('${id}').getBoundingClientRect())`); return [r[0] + r[2] * x, r[1] + r[3] * y] }
+  const mouse = (type, [x, y], buttons = 1) => mix.send('Input.dispatchMouseEvent', {type, x, y, button: 'left', buttons, clickCount: 1})
+  await mouse('mousePressed', await at('hue', 0.2, 0.5)); for (const x of [0.4, 0.6]) await mouse('mouseMoved', await at('hue', x, 0.5)); await mouse('mouseReleased', await at('hue', 0.6, 0.5), 0)
+  await mouse('mousePressed', await at('field', 0.5, 0.5)); await mouse('mouseMoved', await at('field', 0.8, 0.1)); await mouse('mouseReleased', await at('field', 0.8, 0.1), 0)
+  const c = await until(async () => { const v = (await now()).color; return v !== 0xe5383b && v }), rgb = [c >> 16, c >> 8 & 255, c & 255]
+  check('拖调色盘，字的颜色跟着变', rgb[2] > 210 && rgb[2] > rgb[1] && rgb[1] > rgb[0], JSON.stringify(rgb))
+  check('拖的时候蹦一个字看看', await until(() => app.run('document.querySelectorAll(".pop").length > 0'), 2000))
+  png('palette.png', (await mix.send('Page.captureScreenshot', {format: 'png'})).result.data)
+  await mix.run('(h => { h.value = "2fa84f"; h.dispatchEvent(new Event("input")) })(document.getElementById("hex"))'); await sleep(600)
+  check('填色号也行，存下来了', (await now()).color === 0x2fa84f && JSON.parse(fs.readFileSync(prefs, 'utf8')).color === 0x2fa84f, JSON.stringify((await now()).color))
+  mix.close()
   await quit()
   await until(() => child.exitCode !== null, 15000)
 } catch (e) { check('走查跑完', false, String(e.stack || e)) }

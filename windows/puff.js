@@ -9,12 +9,21 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z)
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 
-/// 毛色。顶上、底下、背光面、毛尖、腮红各一个颜色，球才有体积。
+/// 毛色。顶上、底下、背光面、毛尖、腮红各一个颜色，球才有体积。pop 是打字时蹦出来的字；line 是嘴巴和闭上的眼睛，毛深的用浅色，不然看不见。
 export const skins = [
   {name: '雾蓝', top: 0xd3e3ff, low: 0x8da6ee, dark: 0x3b4292, tip: 0xf4f8ff, blush: 0xb99cf5, pop: 0x3d63f2},
   {name: '奶白', top: 0xfff4e6, low: 0xe6c9b4, dark: 0x80594f, tip: 0xffffff, blush: 0xf59a8c, pop: 0xd07a52},
   {name: '樱粉', top: 0xffdce8, low: 0xf48db2, dark: 0x8c2f69, tip: 0xfff3f7, blush: 0xff6f9c, pop: 0xee4f86},
   {name: '长毛兔', rabbit: true, pop: 0xe56a62},
+  {name: '银灰', top: 0xeef1f5, low: 0xaab3c0, dark: 0x4a5362, tip: 0xffffff, blush: 0xe8a9b6, pop: 0x6f7f96},
+  {name: '石墨', top: 0x7c828e, low: 0x434853, dark: 0x121419, tip: 0xc3c9d4, blush: 0xa0707c, pop: 0x5b6472, line: 0xd9dee7},
+  {name: '香槟金', top: 0xf8e6c0, low: 0xd0a566, dark: 0x6a4520, tip: 0xfffaea, blush: 0xf2a27e, pop: 0xb8842f},
+  {name: '焦糖', top: 0xeab98c, low: 0xb36d3c, dark: 0x48220f, tip: 0xffe6ca, blush: 0xf08a6a, pop: 0xb0622b},
+  {name: '鼠尾草', top: 0xdde8d3, low: 0x94ad89, dark: 0x3a4f3f, tip: 0xf6fbf1, blush: 0xecb29c, pop: 0x5b8a57},
+  {name: '祖母绿', top: 0x4a9a80, low: 0x14513f, dark: 0x04201a, tip: 0xa8dcc6, blush: 0x5fae8c, pop: 0x1d7d63, line: 0xd3f0e2},
+  {name: '烟紫', top: 0xe0d5e9, low: 0x9b8bb3, dark: 0x43385a, tip: 0xf8f4fb, blush: 0xdca2c4, pop: 0x7e67ad},
+  {name: '酒红', top: 0xb9495f, low: 0x6e1830, dark: 0x2a0615, tip: 0xeba3ae, blush: 0xd9535f, pop: 0xa32748, line: 0xffd9d6},
+  {name: '午夜蓝', top: 0x4d64a8, low: 0x1b2b62, dark: 0x070c26, tip: 0xa9bcf0, blush: 0x6d6cc4, pop: 0x3a55b8, line: 0xd4deff},
 ]
 
 /// 固定的随机数，和 Mac 版同一串，每根毛都长在同一个地方。64 位的 xorshift 拆成高低两半算。
@@ -159,7 +168,7 @@ export class Puff {
         }`,
     })
     const iris = glass(this.look)
-    const ink = new THREE.MeshBasicMaterial({color: 0x2a1b16})
+    const ink = this.ink = new THREE.MeshBasicMaterial()
 
     this.shade = shadow()
     this.shade.position.set(0.10, -1.13, 0.05); 
@@ -179,7 +188,7 @@ export class Puff {
     this.scene.add(this.shade, this.fluff, ...this.paws, this.desk.group)
   }
 
-  wear(i) { for (const k of ['top', 'low', 'dark', 'tip', 'blush']) this.look[k].value.set(skins[i][k]); this.desk.wear(skins[i].low, 0xfffaf2, skins[i].blush) }
+  wear(i) { for (const k of ['top', 'low', 'dark', 'tip', 'blush']) this.look[k].value.set(skins[i][k]); this.ink.color.set(skins[i].line ?? 0x2a1b16); this.desk.wear(skins[i].low, 0xfffaf2, skins[i].blush) }
 
   /// t 是几秒了；look 是鼠标在哪个方向（x 右 y 上，越远越接近 1）；wink 是左右眼有没有被点；still 是不要动。
   set(t, look, wink, still = false) {
@@ -259,7 +268,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)')
 const made = {}
 /// 毛球和兔子各长一次毛，用到才长。
 const puffFor = skin => { const k = !!skins[skin].rabbit, p = made[k] ??= k ? new Rabbit({iris: glass, shade: shadow}) : new Puff(); p.wear(skin); return p }
-let now = {on: true, skin: 0, ink: 0, size: 1, look: [0, 0], wink: [false, false], pad: {l: 0, t: 0, r: 0, b: 0}}, frames = 0, size = ''
+let now = {on: true, skin: 0, color: null, size: 1, look: [0, 0], wink: [false, false], pad: {l: 0, t: 0, r: 0, b: 0}}, frames = 0, size = ''
 
 function draw() {
   if (!now.on) return
@@ -271,11 +280,16 @@ function draw() {
   renderer.render(puff.scene, puff.camera)
   frames++
 }
-window.pet?.state(s => { now = s })
+let told = false, soon = 0
+window.pet?.state(s => {
+  const same = s.color === now.color && s.size === now.size; now = s
+  if (told && !same && s.on && s.type) soon ||= setTimeout(() => { soon = 0; pop('h', 'A') }, 120)   // 在挑颜色、大小：蹦一个看看
+  told = true
+})
 
 /// 打了一个字：键盘上敲一下，头顶蹦出来一个。左边的键从左边蹦，右边的从右边。
-/// 字能选的颜色和大小，和 main.js 里的名字对着；第一个是跟着毛色。边上描一圈细的反色，什么背景上都看得清。
-const inks = [null, 0x26262b, 0xffffff, 0xe5383b, 0xf5852a, 0xf7c325, 0x2fa84f, 0x2f6df6, 0x8b4fe0], sizes = [15, 20, 26, 32]
+/// 字有几种大小，和 main.js 里的名字对着。颜色没另外挑就跟着毛色；边上描一圈细的反色，什么背景上都看得清。
+const sizes = [15, 20, 26, 32]
 const bright = c => (c >> 16) * 0.299 + (c >> 8 & 255) * 0.587 + (c & 255) * 0.114 > 150
 /// 字没有底，叠在一起就糊了，所以分几条道，挑离那个键最近、刚才没人用过的；都用过就用最早用的，旧字还没飘开、会撞上的就顶掉。长的（像 Ctrl+C）小一号，占三条。
 const lanes = []; let nth = 0
@@ -287,8 +301,11 @@ function lane(want, n, r, t) {
   return at
 }
 function type({key, text}) {
-  const t = performance.now() / 1000; tap(key, t)
-  const [x, y, far, rise] = skins[now.skin].rabbit ? [82, 50, 66, -34] : [53, 14, 44, -30], px = sizes[now.size], step = px * 1.1, n = Math.floor(far * 2 / step) + 1, ink = inks[now.ink] ?? skins[now.skin].pop, o = document.createElement('span'), all = document.querySelectorAll('.pop'), r = [...text].length > 1 ? 1 : 0, mid = (n - 1) / 2, at = lane(mid + side(key) * mid, n, r, t)
+  tap(key, performance.now() / 1000); pop(key, text)
+}
+function pop(key, text) {
+  const t = performance.now() / 1000
+  const [x, y, far, rise] = skins[now.skin].rabbit ? [82, 50, 66, -34] : [53, 14, 44, -30], px = sizes[now.size], step = px * 1.1, n = Math.floor(far * 2 / step) + 1, ink = now.color ?? skins[now.skin].pop, o = document.createElement('span'), all = document.querySelectorAll('.pop'), r = [...text].length > 1 ? 1 : 0, mid = (n - 1) / 2, at = lane(mid + side(key) * mid, n, r, t)
   for (const p of all) if (t - p.born < Math.max(px, p.px) / 55 && Math.abs(p.at - at) <= p.reach + r) p.remove()
   Object.assign(o, {className: 'pop', textContent: text, born: t, px, at, reach: r})
   o.style.cssText = `left: ${now.pad.l + x + (at - mid) * step}px; top: ${now.pad.t + y + [0, -5, 3][nth++ % 3]}px; --rise: ${rise}px; --ink: #${ink.toString(16).padStart(6, '0')}; --rim: ${bright(ink) ? '#000b' : '#fff'}; font-size: ${r ? px * 0.75 : px}px`
@@ -300,22 +317,27 @@ addEventListener('pointerdown', e => { if (e.button === 0) { document.body.setPo
 for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => window.pet?.drop())
 addEventListener('contextmenu', e => { e.preventDefault(); window.pet?.menu() })
 
-/// 走查用：看看现在什么样、画了几帧；按说明图的摆法画一排。
+/// 按说明图的摆法画一张，一行 cols 个。
+function sheet(cols, w, h, cells) {
+  clearInterval(timer)
+  const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = w * cols; c.height = h * Math.ceil(cells.length / cols); x.imageSmoothingQuality = 'high'
+  renderer.setPixelRatio(2); renderer.setSize(w, h)
+  cells.forEach(({skin, look, wink, bg}, i) => {
+    const puff = puffFor(skin), l = i % cols * w, t = Math.floor(i / cols) * h; puff.camera.aspect = w / h; puff.camera.clearViewOffset()
+    for (let k = 0; k < 60; k++) puff.set(1 + (k - 59) / 40, look, wink)
+    x.fillStyle = bg; x.fillRect(l, t, w, h); renderer.render(puff.scene, puff.camera); x.drawImage(renderer.domElement, l, t, w, h)
+  })
+  return c.toDataURL()
+}
+/// 走查用：看看现在什么样、画了几帧；画说明图里那几张。
 window.check = {
   type,
   now: () => ({...now, frames, gpu: renderer.getContext().getParameter(renderer.getContext().VERSION)}),
   faces() {
-    clearInterval(timer)
-    const all = [[[0, 0], [false, false]], [[-0.9, 0.1], [false, false]], [[0.65, 0.65], [false, false]], [[0, 0], [true, false]], [[0, 0], [false, true]]], w = 320, h = 270
-    const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = w * all.length; c.height = h * skins.length
-    renderer.setPixelRatio(2); renderer.setSize(w, h); x.imageSmoothingQuality = 'high'
-    ;['#e3e8ee', '#e9e4db', '#2a2c34', '#cfd8d3'].forEach((bg, r) => { const puff = puffFor(r); puff.camera.aspect = w / h; puff.camera.clearViewOffset(); all.forEach(([look, wink], i) => {
-      for (let k = 0; k < 60; k++) { const d = (k - 59) / 40; puff.set(1 + d, look, wink) }
-      x.fillStyle = bg; x.fillRect(i * w, r * h, w, h)
-      renderer.render(puff.scene, puff.camera); x.drawImage(renderer.domElement, i * w, r * h, w, h)
-    }) })
-    return c.toDataURL()
+    const all = [[[0, 0], [false, false]], [[-0.9, 0.1], [false, false]], [[0.65, 0.65], [false, false]], [[0, 0], [true, false]], [[0, 0], [false, true]]]
+    return sheet(5, 320, 270, ['#e3e8ee', '#e9e4db', '#2a2c34', '#cfd8d3'].flatMap((bg, skin) => all.map(([look, wink]) => ({skin, look, wink, bg}))))
   },
+  colors: () => sheet(6, 260, 230, skins.flatMap((s, skin) => s.rabbit ? [] : [{skin, look: [0, 0], wink: [false, false], bg: '#e6e8ea'}])),
   one(skin, look = [0, 0], w = 900, h = 810, wink = [false, false]) {
     clearInterval(timer); renderer.setPixelRatio(2); renderer.setSize(w, h)
     const puff = puffFor(skin); puff.camera.aspect = w / h; puff.camera.clearViewOffset()

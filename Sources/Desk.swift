@@ -109,9 +109,8 @@ final class Desk {
 
 // MARK: - 蹦出来的字
 
-/// 字能选的颜色和大小；颜色的第一个是跟着毛色。
+/// 字有几种大小；颜色没另外挑就跟着毛色。
 enum Ink {
-    static let all: [(name: String, color: Int?)] = [("跟着毛色", nil), ("黑", 0x26262b), ("白", 0xffffff), ("红", 0xe5383b), ("橙", 0xf5852a), ("黄", 0xf7c325), ("绿", 0x2fa84f), ("蓝", 0x2f6df6), ("紫", 0x8b4fe0)]
     static let sizes: [(name: String, px: Double)] = [("小", 15), ("中", 20), ("大", 26), ("特大", 32)]
     static func bright(_ c: Int) -> Bool { Double(c >> 16) * 0.299 + Double(c >> 8 & 255) * 0.587 + Double(c & 255) * 0.114 > 150 }
 }
@@ -121,11 +120,11 @@ struct Pop: Identifiable {
     static let life = 1.05
     let id: Int, text: String, x, y, rise, px, big: Double, ink: Int, born: Double, at, reach: Int
 
-    @MainActor init(id: Int, key: String, text: String, skin: Skin, born: Double, ink pick: Int = 0, size: Int = 1) {
+    @MainActor init(id: Int, key: String, text: String, skin: Skin, born: Double, color: Int? = nil, size: Int = 1) {
         big = Ink.sizes[min(max(size, 0), Ink.sizes.count - 1)].px
         let step = big * 1.1, n = Int((skin.rabbit ? 132 : 88) / step) + 1, mid = Double(n - 1) / 2, long = text.count > 1
         reach = long ? 1 : 0; at = Pop.lane(mid + Taps.side(key) * mid, n, reach, born)
-        self.id = id; self.text = text; self.born = born; ink = Ink.all[min(max(pick, 0), Ink.all.count - 1)].color ?? skin.pop; px = long ? big * 0.75 : big; rise = skin.rabbit ? -34 : -30
+        self.id = id; self.text = text; self.born = born; ink = color ?? skin.pop; px = long ? big * 0.75 : big; rise = skin.rabbit ? -34 : -30
         x = (skin.rabbit ? 82 : 53) + (Double(at) - mid) * step; y = (skin.rabbit ? 50 : 14) + [0, -5, 3][id % 3]
     }
     /// 字没有底，叠在一起就糊了，所以分几条道，挑离那个键最近、刚才没人用过的；都用过就用最早用的，旧字还没飘开、会撞上的就顶掉。长的（像 ⌘C）小一号，占三条。

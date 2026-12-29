@@ -4,20 +4,22 @@
 const {app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, screen} = require('electron')
 const fs = require('fs'), path = require('path')
 
-const names = ['雾蓝', '奶白', '樱粉', '长毛兔']                   // 和 puff.js 里的 skins 对着
-const inks = ['跟着毛色', '黑', '白', '红', '橙', '黄', '绿', '蓝', '紫'], sizes = ['小', '中', '大', '特大']   // 打字时蹦出来的字，和 puff.js 里的对着
+const names = ['雾蓝', '奶白', '樱粉', '长毛兔', '银灰', '石墨', '香槟金', '焦糖', '鼠尾草', '祖母绿', '烟紫', '酒红', '午夜蓝'], order = [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 3]   // 新颜色往后加，存着的编号才不会乱；菜单里兔子排最后
+                                                                         // 和 puff.js 里的 skins 对着
+const sizes = ['小', '中', '大', '特大']   // 打字时蹦出来的字，和 puff.js 里的对着
 // 窗口多大，身子的圆心（从左上角量）和半径；兔子比毛球大一圈
 const BALL = {w: 124, h: 112, x: 53, y: 60, r: 44}, RABBIT = {w: 256, h: 216, x: 118, y: 118, r: 84}, shape = (skin = saved.skin) => skin === 3 ? RABBIT : BALL
 // 跟着打字时窗口往外多留一圈：上面给蹦出来的字，下面给小键盘。记住的位置不算这一圈
 const NONE = {l: 0, t: 0, r: 0, b: 0}, pad = () => !saved.type ? NONE : saved.skin === 3 ? {l: 0, t: 10, r: 0, b: 26} : {l: 12, t: 40, r: 4, b: 22}
 const file = path.join(app.getPath('userData'), 'settings.json')
-let saved = {on: true, skin: 0, type: false, ink: 0, size: 1}, win, tray, grab, solid = false, last = '', at = {x: 0, y: 0}
+let saved = {on: true, skin: 0, type: false, color: null, size: 1}, win, tray, palette, grab, solid = false, last = '', at = {x: 0, y: 0}
 const winked = [0, 0]
 
+const real = c => Number.isInteger(c) && c >= 0 && c <= 0xffffff
 function load() {
   try {
     const s = JSON.parse(fs.readFileSync(file, 'utf8'))
-    saved = {on: s.on !== false, skin: names[s.skin] ? s.skin : 0, type: s.type === true, ink: inks[s.ink] ? s.ink : 0, size: sizes[s.size] ? s.size : 1, ...(Number.isFinite(s.x) && Number.isFinite(s.y) ? {x: s.x, y: s.y} : {})}
+    saved = {on: s.on !== false, skin: names[s.skin] ? s.skin : 0, type: s.type === true, color: real(s.color) ? s.color : null, size: sizes[s.size] ? s.size : 1, ...(Number.isFinite(s.x) && Number.isFinite(s.y) ? {x: s.x, y: s.y} : {})}
   } catch {}   // 第一次开，或者文件坏了，就用默认的
 }
 function save(s) {
@@ -62,7 +64,7 @@ function tick() {
 }
 
 function tell(s) {
-  const all = {on: saved.on, skin: saved.skin, ink: saved.ink, size: saved.size, pad: pad(), look: [0, 0], wink: [false, false], ...s}, text = JSON.stringify(all)
+  const all = {on: saved.on, skin: saved.skin, type: saved.type, color: saved.color, size: saved.size, pad: pad(), look: [0, 0], wink: [false, false], ...s}, text = JSON.stringify(all)
   if (text !== last) { last = text; win.webContents.send('state', all) }
 }
 
@@ -87,10 +89,25 @@ function follow(type) {
   keys?.rest(); move(at); tell({}); menus()
 }
 
-/// 一项里选一个的小菜单。
-const pick = (label, all, key) => ({label, submenu: all.map((label, i) => ({label, type: 'radio', checked: saved[key] === i, click: () => { save({[key]: i}); tell({}); menus() }}))})
-const letters = () => [pick('字的颜色', inks, 'ink'), pick('字的大小', sizes, 'size')]
-const colors = () => ({label: '换样子', submenu: names.map((label, skin) => ({label, type: 'radio', checked: saved.skin === skin, click: () => wear(skin)}))})
+/// 挑字的颜色：一边拖一边生效，停下来才存。null 是跟着毛色。
+let later
+function paint(color) { saved.color = color; tell({}); clearTimeout(later); later = setTimeout(() => { save({}); menus() }, 200) }
+/// 调色盘开在它旁边，不挡着它。
+function mixer() {
+  if (palette) return palette.focus()
+  const w = 270, h = 268, p = outer(at), a = screen.getDisplayNearestPoint(at).workArea, left = p.x - w - 24
+  const x = Math.min(Math.max(left > a.x ? left : p.x + p.width + 12, a.x), a.x + a.width - w - 16), y = Math.min(Math.max(p.y, a.y), a.y + a.height - h - 48)
+  palette = new BrowserWindow({x, y, width: w, height: h, useContentSize: true, title: '字的颜色', alwaysOnTop: true, resizable: false, minimizable: false, maximizable: false, fullscreenable: false, icon: path.join(__dirname, 'icon.png'), webPreferences: {preload: path.join(__dirname, 'preload.js')}})
+  palette.removeMenu(); palette.on('closed', () => { palette = undefined })
+  palette.webContents.on('will-navigate', e => e.preventDefault()); palette.webContents.setWindowOpenHandler(() => ({action: 'deny'}))
+  palette.webContents.on('did-finish-load', () => palette.webContents.send('picked', saved.color ?? 0xffffff))
+  palette.loadFile('palette.html')
+}
+const letters = () => [
+  {label: '字的颜色', submenu: [{label: '跟着毛色', type: 'checkbox', checked: saved.color === null, click: () => paint(null)}, {label: '调色盘…', click: mixer}]},
+  {label: '字的大小', submenu: sizes.map((label, size) => ({label, type: 'radio', checked: saved.size === size, click: () => { save({size}); tell({}); menus() }}))},
+]
+const colors = () => ({label: '换样子', submenu: order.map(skin => ({label: names[skin], type: 'radio', checked: saved.skin === skin, click: () => wear(skin)}))})
 const typing = () => ({label: '跟着打字', type: 'checkbox', checked: saved.type, click: () => follow(!saved.type)})
 function menus() {
   tray.setContextMenu(Menu.buildFromTemplate([
@@ -119,6 +136,7 @@ else {
     menus()
     ipcMain.on('grab', () => { const m = screen.getCursorScreenPoint(); grab = {x: m.x - at.x, y: m.y - at.y} })
     ipcMain.on('drop', () => { if (grab) { grab = undefined; save(at) } })
+    ipcMain.on('pick', (_, c) => { if (real(c)) paint(c) }); ipcMain.on('mixer', mixer)
     ipcMain.on('menu', () => Menu.buildFromTemplate([colors(), typing(), ...letters(), {label: '收起来', click: () => show(false)}, {type: 'separator'}, {label: '退出', click: () => app.quit()}]).popup({window: win}))
     win.webContents.on('did-finish-load', () => { last = ''; show(saved.on); follow(saved.type); clearInterval(app.tick); app.tick = setInterval(tick, 33) })
     win.loadFile('index.html')

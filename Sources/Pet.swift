@@ -10,12 +10,12 @@ final class Pet: NSObject, ObservableObject {
     @AppStorage("petSkin") var skin = 0 { didSet { objectWillChange.send(); fit(from: oldValue) } }
 
     @AppStorage("petType") var type = false { didSet { objectWillChange.send(); follow() } }
-    /// 字的颜色、大小，是 Ink 里的第几个。
-    @AppStorage("petInk") var ink = 0 { didSet { objectWillChange.send() } }
-    @AppStorage("petSize") var size = 1 { didSet { objectWillChange.send() } }
+    /// 字的颜色，-1 是跟着毛色；大小是 Ink.sizes 里的第几个。
+    @AppStorage("petColor") var color = -1 { didSet { objectWillChange.send(); sample() } }
+    @AppStorage("petSize") var size = 1 { didSet { objectWillChange.send(); sample() } }
     /// 头顶上正飘着的字。
     @Published private(set) var pops: [Pop] = []
-    private var count = 0, beat = 0
+    private var count = 0, beat = 0, soon = false
     private lazy var keys = Keys { [unowned self] in typed($0, $1) }
 
     private var body: PetPanel?
@@ -48,12 +48,22 @@ final class Pet: NSObject, ObservableObject {
     }
     private func typed(_ key: String, _ text: String) {
         guard on, type else { return }
-        let t = Date().timeIntervalSinceReferenceDate
-        Taps.tap(key, t); count += 1
-        let new = Pop(id: count, key: key, text: text, skin: Skin.at(skin), born: t, ink: ink, size: size)
+        Taps.tap(key, Date().timeIntervalSinceReferenceDate); pop(key, text)
+    }
+    private func pop(_ key: String, _ text: String) {
+        let t = Date().timeIntervalSinceReferenceDate; count += 1
+        let new = Pop(id: count, key: key, text: text, skin: Skin.at(skin), born: t, color: color < 0 ? nil : color, size: size)
         pops = pops.filter { !new.bumps($0) } + [new]
         DispatchQueue.main.asyncAfter(deadline: .now() + Pop.life + 0.05) { [id = count] in self.pops.removeAll { $0.id == id } }
     }
+
+    /// 在挑颜色、大小：蹦一个看看。拖着的时候一直在变，隔一会儿才蹦一个。
+    private func sample() {
+        guard on, type, !soon else { return }
+        soon = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { self.soon = false; self.pop("h", "A") }
+    }
+    func mix() { Palette.shared.open(color < 0 ? Skin.at(skin).pop : color, beside: body?.frame ?? .zero) { [unowned self] in color = $0 } }
 
     private func layout() { on ? body?.orderFrontRegardless() : body?.orderOut(nil) }
 
@@ -154,7 +164,10 @@ struct TypeSwitch: View {
     var body: some View {
         Toggle("跟着打字", isOn: Binding(get: { pet.type }, set: { pet.type = $0 }))
         if pet.type, !Keys.allowed { Button("还差一步：允许它看键盘…") { Keys.settings() } }
-        Picker("字的颜色", selection: Binding(get: { pet.ink }, set: { pet.ink = $0 })) { ForEach(Ink.all.indices, id: \.self) { Text(Ink.all[$0].name).tag($0) } }
+        Menu("字的颜色") {
+            Toggle("跟着毛色", isOn: Binding(get: { pet.color < 0 }, set: { _ in pet.color = -1 }))
+            Button("调色盘…") { pet.mix() }
+        }
         Picker("字的大小", selection: Binding(get: { pet.size }, set: { pet.size = $0 })) { ForEach(Ink.sizes.indices, id: \.self) { Text(Ink.sizes[$0].name).tag($0) } }
     }
 }
@@ -162,6 +175,6 @@ struct TypeSwitch: View {
 struct SkinPicker: View {
     @ObservedObject var pet: Pet
     var body: some View {
-        Picker("换样子", selection: Binding(get: { pet.skin }, set: { pet.skin = $0 })) { ForEach(Skin.all.indices, id: \.self) { Text(Skin.all[$0].name).tag($0) } }
+        Picker("换样子", selection: Binding(get: { pet.skin }, set: { pet.skin = $0 })) { ForEach(Skin.order, id: \.self) { Text(Skin.all[$0].name).tag($0) } }
     }
 }

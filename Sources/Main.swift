@@ -5,8 +5,9 @@ import SwiftUI
 enum Main {
     @MainActor static func main() {
         let args = Array(CommandLine.arguments.dropFirst())
-        if args.count == 2, ["--icon", "--faces", "--typing"].contains(args[0]) {   // 打包时画图标、说明图，画完就走
-            do { try args[0] == "--icon" ? drawIcon(to: args[1]) : args[0] == "--faces" ? drawFaces(to: args[1]) : drawTyping(to: args[1]); exit(0) } catch { print(error); exit(1) }
+        let draw: [String: @MainActor (String) throws -> Void] = ["--icon": drawIcon, "--faces": drawFaces, "--colors": drawColors, "--typing": drawTyping]
+        if args.count == 2, let f = draw[args[0]] {   // 打包时画图标、说明图，画完就走
+            do { try f(args[1]); exit(0) } catch { print(error); exit(1) }
         }
         BallApp.main()
     }

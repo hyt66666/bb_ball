@@ -167,12 +167,24 @@ struct Skin {
     var top = 0, low = 0, dark = 0, tip = 0, blush = 0
     var rabbit = false
     var pop = 0xe56a62   // 打字时蹦出来的字，没另外挑颜色时用
+    var line = 0x2a1b16   // 嘴巴和闭上的眼睛；毛深的用浅色，不然看不见
     static let all = [
         Skin(name: "雾蓝", top: 0xd3e3ff, low: 0x8da6ee, dark: 0x3b4292, tip: 0xf4f8ff, blush: 0xb99cf5, pop: 0x3d63f2),
         Skin(name: "奶白", top: 0xfff4e6, low: 0xe6c9b4, dark: 0x80594f, tip: 0xffffff, blush: 0xf59a8c, pop: 0xd07a52),
         Skin(name: "樱粉", top: 0xffdce8, low: 0xf48db2, dark: 0x8c2f69, tip: 0xfff3f7, blush: 0xff6f9c, pop: 0xee4f86),
         Skin(name: "长毛兔", rabbit: true),   // 颜色在 Rabbit.swift 里
+        Skin(name: "银灰", top: 0xeef1f5, low: 0xaab3c0, dark: 0x4a5362, tip: 0xffffff, blush: 0xe8a9b6, pop: 0x6f7f96),
+        Skin(name: "石墨", top: 0x7c828e, low: 0x434853, dark: 0x121419, tip: 0xc3c9d4, blush: 0xa0707c, pop: 0x5b6472, line: 0xd9dee7),
+        Skin(name: "香槟金", top: 0xf8e6c0, low: 0xd0a566, dark: 0x6a4520, tip: 0xfffaea, blush: 0xf2a27e, pop: 0xb8842f),
+        Skin(name: "焦糖", top: 0xeab98c, low: 0xb36d3c, dark: 0x48220f, tip: 0xffe6ca, blush: 0xf08a6a, pop: 0xb0622b),
+        Skin(name: "鼠尾草", top: 0xdde8d3, low: 0x94ad89, dark: 0x3a4f3f, tip: 0xf6fbf1, blush: 0xecb29c, pop: 0x5b8a57),
+        Skin(name: "祖母绿", top: 0x4a9a80, low: 0x14513f, dark: 0x04201a, tip: 0xa8dcc6, blush: 0x5fae8c, pop: 0x1d7d63, line: 0xd3f0e2),
+        Skin(name: "烟紫", top: 0xe0d5e9, low: 0x9b8bb3, dark: 0x43385a, tip: 0xf8f4fb, blush: 0xdca2c4, pop: 0x7e67ad),
+        Skin(name: "酒红", top: 0xb9495f, low: 0x6e1830, dark: 0x2a0615, tip: 0xeba3ae, blush: 0xd9535f, pop: 0xa32748, line: 0xffd9d6),
+        Skin(name: "午夜蓝", top: 0x4d64a8, low: 0x1b2b62, dark: 0x070c26, tip: 0xa9bcf0, blush: 0x6d6cc4, pop: 0x3a55b8, line: 0xd4deff),
     ]
+    /// 新颜色往后加，存着的编号才不会乱；菜单里兔子排最后。
+    static let order = all.indices.sorted { (all[$0].rabbit ? 1 : 0, $0) < (all[$1].rabbit ? 1 : 0, $1) }
     static func at(_ i: Int) -> Skin { all[min(max(i, 0), all.count - 1)] }
     /// 窗口多大；身子的圆心（从左下角量）和半径，鼠标到了里面才接。
     var size: CGSize { rabbit ? CGSize(width: 256, height: 216) : CGSize(width: 124, height: 112) }
@@ -263,11 +275,11 @@ final class Puff: Doll, @unchecked Sendable {
     private let fluff = SCNNode(), face = SCNNode(), shade = shadow()
     private var open: [SCNNode] = [], smile: [SCNNode] = [], paws: [SCNNode] = []
     private let desk = Desk(V3(0.02, -1.02, 1.55), wide: 2.05, tilt: 0.42)
-    private let hair = Fur.material(), iris = glass(), core = Fur.hide()
+    private let hair = Fur.material(), iris = glass(), core = Fur.hide(), ink = SCNMaterial()
     private var worn = -1, lag = V3.zero, eyes = SIMD2<Double>.zero, turn = SIMD2<Double>.zero, was = (roll: 0.0, t: 0.0)
 
     init(_ p: Parts) {
-        let ink = SCNMaterial(); ink.lightingModel = .constant; ink.diffuse.contents = rgb(0x2a1b16)
+        ink.lightingModel = .constant
         func put(_ g: SCNGeometry, _ to: SCNNode, _ m: SCNMaterial, _ at: V3 = .zero) -> SCNNode { let q = g.copy() as! SCNGeometry; q.materials = [m]; let n = SCNNode(geometry: q); n.simdPosition = at; to.addChildNode(n); return n }
         /// 贴在球面上，正面朝外。
         func stick(_ n: SCNNode, _ d: V3, _ r: Float) { n.simdPosition = d * r; n.simdOrientation = simd_quatf(from: V3(0, 0, 1), to: d) }
@@ -296,7 +308,7 @@ final class Puff: Doll, @unchecked Sendable {
         guard i != worn else { return }
         worn = i; let k = Skin.all[i]
         for (n, c) in [("top", k.top), ("low", k.low), ("dark", k.dark), ("tip", k.tip), ("blush", k.blush)] { hair.setValue(linear(c), forKey: n); core.setValue(linear(c), forKey: n) }
-        desk.wear(k.low, 0xfffaf2, k.blush)
+        ink.diffuse.contents = rgb(k.line); desk.wear(k.low, 0xfffaf2, k.blush)
     }
 
     func set(_ t: Double, look: SIMD2<Double>, wink: [Bool], still: Bool) {
@@ -442,14 +454,14 @@ struct PuffView: NSViewRepresentable {
     }
 }
 
-/// 说明图：一行一个样子，依次是正着看、往左看、往右上看、眨左眼、眨右眼。
+/// 说明图：头四个样子一行一个，依次是正着看、往左看、往右上看、眨左眼、眨右眼。
 @MainActor func drawFaces(to path: String) throws {
     let all: [(SIMD2<Double>, [Bool])] = [(.zero, [false, false]), ([-0.9, 0.1], [false, false]), ([0.65, 0.65], [false, false]), (.zero, [true, false]), (.zero, [false, true])]
     let w = 320, h = 270, ball = sculpt(rabbit: false), rabbit = sculpt(rabbit: true)
-    try save(path, w * all.count, h * Skin.all.count) {
+    try save(path, w * all.count, h * 4) {
         for (r, bg) in [0xe3e8ee, 0xe9e4db, 0x2a2c34, 0xcfd8d3].enumerated() {
             for (c, x) in all.enumerated() {
-                let q = NSRect(x: c * w, y: h * (Skin.all.count - 1 - r), width: w, height: h)
+                let q = NSRect(x: c * w, y: h * (3 - r), width: w, height: h)
                 rgb(bg).setFill(); q.fill()
                 snap(Skin.all[r].rabbit ? rabbit : ball, r, look: x.0, wink: x.1, size: CGSize(width: w, height: h)).draw(in: q)
             }
@@ -457,10 +469,19 @@ struct PuffView: NSViewRepresentable {
     }
 }
 
-/// 说明图：打字的时候什么样，一个样子一格。
+/// 说明图：毛球的十二种颜色，和菜单里一个顺序。
+@MainActor func drawColors(to path: String) throws {
+    let w = 260, h = 230, ball = sculpt(rabbit: false), all = Skin.order.filter { !Skin.all[$0].rabbit }, rows = (all.count + 5) / 6
+    try save(path, w * 6, h * rows) {
+        rgb(0xe6e8ea).setFill(); NSRect(x: 0, y: 0, width: w * 6, height: h * rows).fill()
+        for (n, i) in all.enumerated() { snap(ball, i, size: CGSize(width: w, height: h)).draw(in: NSRect(x: n % 6 * w, y: h * (rows - 1 - n / 6), width: w, height: h)) }
+    }
+}
+
+/// 说明图：打字的时候什么样，头四个样子一个一格。
 @MainActor func drawTyping(to path: String) throws {
     let w = 420, h = 420, word = ["t", "a", "p", "s"], ball = sculpt(rabbit: false), rabbit = sculpt(rabbit: true)
-    try save(path, w * Skin.all.count, h) {
+    try save(path, w * 4, h) {
         for (i, bg) in [0xe3e8ee, 0xe9e4db, 0x2a2c34, 0xcfd8d3].enumerated() {
             let s = Skin.all[i], m = s.pad(true), W = s.size.width + m.left + m.right, H = s.size.height + m.top + m.bottom, k = min(Double(w) / W, Double(h) / H) * 0.94, d = s.rabbit ? rabbit : ball
             let q = NSRect(x: Double(i * w) + (Double(w) - W * k) / 2, y: (Double(h) - H * k) / 2, width: W * k, height: H * k)
