@@ -114,10 +114,20 @@ struct Pop: Identifiable {
     static let life = 1.05
     let id: Int, text: String, x, y, rise: Double, ink: Int, born: Double
 
-    init(id: Int, key: String, text: String, skin: Skin, born: Double) {
-        let far = skin.rabbit ? 62.0 : 38, side = Taps.side(key)
-        self.id = id; self.text = text; self.born = born; ink = skin.rabbit ? 0x6c5547 : skin.dark; rise = skin.rabbit ? -34 : -30
-        x = (skin.rabbit ? 82 : 53) + side * far * 0.9 + [-8, 8, 0][id % 3]; y = (skin.rabbit ? 50 : 14) + [0, -7, 4][id % 3]
+    @MainActor init(id: Int, key: String, text: String, skin: Skin, born: Double) {
+        let n = skin.rabbit ? 7 : 5, mid = Double(n - 1) / 2
+        self.id = id; self.text = text; self.born = born; ink = skin.pop; rise = skin.rabbit ? -34 : -30
+        x = (skin.rabbit ? 82 : 53) + (Double(Pop.lane(mid + Taps.side(key) * mid, n, text.count > 1 ? 1 : 0, born)) - mid) * 22; y = (skin.rabbit ? 50 : 14) + [0, -5, 3][id % 3]
+    }
+    /// 字没有底，叠在一起就糊了，所以分几条道，挑离那个键最近、刚才没人用过的；都用过就用最早用的。长的（像 ⌘C）小一号，占三条。
+    @MainActor private static var lanes: [Int: Double] = [:]
+    @MainActor private static func lane(_ want: Double, _ n: Int, _ r: Int, _ t: Double) -> Int {
+        lanes = lanes.filter { $0.value < t }
+        func last(_ i: Int) -> Double { (i - r...i + r).map { lanes[$0] ?? -99 }.max()! }
+        let all = (r..<n - r).sorted { (abs(Double($0) - want), $0) < (abs(Double($1) - want), $1) }
+        let at = all.first { t - last($0) > 0.7 } ?? all.min { last($0) < last($1) }!
+        for k in at - r...at + r { lanes[k] = t }
+        return at
     }
     /// 过了多久（0 到 1）时的大小、高低、深浅。
     func pose(_ now: Double, still: Bool) -> (size: Double, dy: Double, show: Double) {
@@ -134,9 +144,8 @@ struct PopView: View {
     let pop: Pop, now: Double, still: Bool
     var body: some View {
         let p = pop.pose(now, still: still)
-        Text(pop.text).font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(Color(nsColor: rgb(pop.ink))).fixedSize()
-            .padding(.horizontal, 5).frame(minWidth: 20, minHeight: 20)
-            .background(RoundedRectangle(cornerRadius: 7).fill(Color(nsColor: rgb(0xfffdf9))).shadow(color: .black.opacity(0.28), radius: 2.5, y: 2))
+        Text(pop.text).font(.system(size: pop.text.count > 1 ? 15 : 20, weight: .heavy, design: .rounded)).foregroundStyle(Color(nsColor: rgb(pop.ink))).fixedSize()
+            .shadow(color: .black.opacity(0.27), radius: 0.8, y: 1)
             .scaleEffect(p.size).opacity(p.show).offset(y: p.dy)
     }
 }

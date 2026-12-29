@@ -11,10 +11,10 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 
 /// 毛色。顶上、底下、背光面、毛尖、腮红各一个颜色，球才有体积。
 export const skins = [
-  {name: '雾蓝', top: 0xd3e3ff, low: 0x8da6ee, dark: 0x3b4292, tip: 0xf4f8ff, blush: 0xb99cf5},
-  {name: '奶白', top: 0xfff4e6, low: 0xe6c9b4, dark: 0x80594f, tip: 0xffffff, blush: 0xf59a8c},
-  {name: '樱粉', top: 0xffdce8, low: 0xf48db2, dark: 0x8c2f69, tip: 0xfff3f7, blush: 0xff6f9c},
-  {name: '长毛兔', rabbit: true},
+  {name: '雾蓝', top: 0xd3e3ff, low: 0x8da6ee, dark: 0x3b4292, tip: 0xf4f8ff, blush: 0xb99cf5, pop: 0x5b7ff0},
+  {name: '奶白', top: 0xfff4e6, low: 0xe6c9b4, dark: 0x80594f, tip: 0xffffff, blush: 0xf59a8c, pop: 0xd07a52},
+  {name: '樱粉', top: 0xffdce8, low: 0xf48db2, dark: 0x8c2f69, tip: 0xfff3f7, blush: 0xff6f9c, pop: 0xee4f86},
+  {name: '长毛兔', rabbit: true, pop: 0xe56a62},
 ]
 
 /// 固定的随机数，和 Mac 版同一串，每根毛都长在同一个地方。64 位的 xorshift 拆成高低两半算。
@@ -273,14 +273,22 @@ function draw() {
 }
 window.pet?.state(s => { now = s })
 
-/// 打了一个字：键盘上敲一下，头顶蹦出来一个。左边的键从左边蹦，右边的从右边。
-let nth = 0
+/// 打了一个字：键盘上敲一下，头顶蹦出来一个。左边的键从左边蹦，右边的从右边。颜色不深不浅，白的黑的背景上都看得清。
+/// 字没有底，叠在一起就糊了，所以分几条道，挑离那个键最近、刚才没人用过的；都用过就用最早用的。长的（像 Ctrl+C）小一号，占三条。
+const lanes = []; let nth = 0
+function lane(want, n, r, t) {
+  const last = i => { let m = -99; for (let k = i - r; k <= i + r; k++) m = Math.max(m, lanes[k] ?? -99); return m }
+  const all = Array.from({length: n - 2 * r}, (_, i) => i + r).sort((a, b) => Math.abs(a - want) - Math.abs(b - want))
+  const at = all.find(i => t - last(i) > 0.7) ?? all.reduce((a, b) => last(b) < last(a) ? b : a)
+  for (let k = at - r; k <= at + r; k++) lanes[k] = t
+  return at
+}
 function type({key, text}) {
-  tap(key, performance.now() / 1000)
-  const rabbit = skins[now.skin].rabbit, [x, y, far, rise] = rabbit ? [82, 50, 62, -34] : [53, 14, 38, -30], o = document.createElement('span'), all = document.querySelectorAll('.pop')
+  const t = performance.now() / 1000; tap(key, t)
+  const [x, y, n, rise] = skins[now.skin].rabbit ? [82, 50, 7, -34] : [53, 14, 5, -30], o = document.createElement('span'), all = document.querySelectorAll('.pop'), r = [...text].length > 1 ? 1 : 0, mid = (n - 1) / 2
   if (all.length > 14) all[0].remove()
-  o.className = 'pop'; o.textContent = text
-  o.style.cssText = `left: ${now.pad.l + x + side(key) * far * 0.9 + [-8, 8, 0][nth % 3]}px; top: ${now.pad.t + y + [0, -7, 4][nth++ % 3]}px; --rise: ${rise}px; --ink: ${rabbit ? '#6c5547' : '#' + skins[now.skin].dark.toString(16).padStart(6, '0')}`
+  o.className = r ? 'pop long' : 'pop'; o.textContent = text
+  o.style.cssText = `left: ${now.pad.l + x + (lane(mid + side(key) * mid, n, r, t) - mid) * 22}px; top: ${now.pad.t + y + [0, -5, 3][nth++ % 3]}px; --rise: ${rise}px; --ink: #${skins[now.skin].pop.toString(16).padStart(6, '0')}`
   o.onanimationend = () => o.remove(); document.body.append(o)
 }
 window.pet?.key(type)

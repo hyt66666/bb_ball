@@ -166,10 +166,11 @@ struct Skin {
     let name: String
     var top = 0, low = 0, dark = 0, tip = 0, blush = 0
     var rabbit = false
+    var pop = 0xe56a62   // 打字时蹦出来的字：不深不浅，白的黑的背景上都看得清
     static let all = [
-        Skin(name: "雾蓝", top: 0xd3e3ff, low: 0x8da6ee, dark: 0x3b4292, tip: 0xf4f8ff, blush: 0xb99cf5),
-        Skin(name: "奶白", top: 0xfff4e6, low: 0xe6c9b4, dark: 0x80594f, tip: 0xffffff, blush: 0xf59a8c),
-        Skin(name: "樱粉", top: 0xffdce8, low: 0xf48db2, dark: 0x8c2f69, tip: 0xfff3f7, blush: 0xff6f9c),
+        Skin(name: "雾蓝", top: 0xd3e3ff, low: 0x8da6ee, dark: 0x3b4292, tip: 0xf4f8ff, blush: 0xb99cf5, pop: 0x5b7ff0),
+        Skin(name: "奶白", top: 0xfff4e6, low: 0xe6c9b4, dark: 0x80594f, tip: 0xffffff, blush: 0xf59a8c, pop: 0xd07a52),
+        Skin(name: "樱粉", top: 0xffdce8, low: 0xf48db2, dark: 0x8c2f69, tip: 0xfff3f7, blush: 0xff6f9c, pop: 0xee4f86),
         Skin(name: "长毛兔", rabbit: true),   // 颜色在 Rabbit.swift 里
     ]
     static func at(_ i: Int) -> Skin { all[min(max(i, 0), all.count - 1)] }
