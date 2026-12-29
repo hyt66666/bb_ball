@@ -67,7 +67,7 @@ Mac 版是 Swift 写的：
 
 Windows 版在 `windows/`，用 Electron 和 Three.js 写，毛的长法、颜色、光和 Mac 版是同一套算法，改了一边另一边要跟着改：
 
-- `puff.js`：长什么样，对应 `Fuzz.swift`；`rabbit.js` 是长毛兔，对应 `Rabbit.swift`；`desk.js` 是小键盘和爪子，对应 `Desk.swift`；`keys.js` 听键盘，对应 `Keys.swift`；`palette.html`、`palette.js` 是调色盘，`comb.html`、`comb.js` 调毛长，对应 `Palette.swift`。
+- `puff.js`：长什么样，对应 `Fuzz.swift`；`rabbit.js` 是长毛兔，对应 `Rabbit.swift`；`pack.js` 管毛的数据怎么交给显卡；`desk.js` 是小键盘和爪子，对应 `Desk.swift`；`keys.js` 听键盘，对应 `Keys.swift`；`palette.html`、`palette.js` 是调色盘，`comb.html`、`comb.js` 调毛长，对应 `Palette.swift`。
 - `main.js`：窗口、拖动、鼠标和托盘，对应 `Pet.swift`。
 - `smoke.mjs`：走查，把程序跑起来真的动鼠标、按键盘试一遍。
 - 改完推到 `main`，GitHub 会在 Windows 上打包、走查，全过了才更新下载。本机调试：`cd windows && npm ci && npm start`。

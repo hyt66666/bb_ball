@@ -81,17 +81,17 @@ private func snout(_ p: V3) -> Float { smooth(0.150, 0.03, hypot(p.x * 1.15, (p.
 
 /// 一把毛。每根是一条正对镜头的细带子，沿着一串点走。
 private struct Coat {
-    var pos: [V3] = [], tan: [V3] = [], lit: [SIMD4<Float>] = [], info: [SIMD2<Float>] = [], more: [SIMD2<Float>] = [], ix: [Int32] = []
+    var pos = Run(3), tan = Run(3), lit = Run(4), info = Run(2), more = Run(2), ix = Run(6)
     mutating func strand(_ p: [V3], _ l: [V3], wide: Float, color: V3, ao: Float = 1, loose: Float = 1, taper: Float = 0.9) {
         // 颜色压进一个数里，省一路数据：每个分量 7 位
         let q = simd_clamp(color, .zero, .one).squareRoot() * 127, pack = (q.x.rounded() * 128 + q.y.rounded()) * 128 + q.z.rounded(), K = p.count - 1
         for k in 0...K {
             let u = Float(k) / Float(K), g = unit(p[min(K, k + 1)] - p[max(0, k - 1)]), w = wide * (1 - taper * pow(u, 2.2)), n = k < l.count ? l[k] : l[0]
-            if k < K { let q = Int32(pos.count); ix += [q, q + 1, q + 2, q + 1, q + 3, q + 2] }
-            for s: Float in [-1, 1] { pos.append(p[k]); tan.append(g); lit.append(SIMD4(n * 0.5 + 0.5, loose)); info.append([u, s * w]); more.append([pack, ao]) }
+            if k < K { let q = Int32(pos.count); ix.add(SIMD8(q, q + 1, q + 2, q + 1, q + 3, q + 2, 0, 0)) }
+            for s: Float in [-1, 1] { pos.add(p[k]); tan.add(g); lit.add(SIMD4(n * 0.5 + 0.5, loose)); info.add(SIMD2(u, s * w)); more.add(SIMD2(pack, ao)) }
         }
     }
-    func mesh() -> SCNGeometry { SCNGeometry(sources: [source(pos, .vertex, 3), source(tan, .normal, 3), source(info, .texcoord, 2), source(more, .texcoord, 2), source(lit, .color, 4)], elements: [SCNGeometryElement(indices: ix, primitiveType: .triangles)]) }
+    func mesh() -> SCNGeometry { Run.mesh(pos: pos, tan: tan, uv: info, uv2: more, color: lit, ix: ix) }
 }
 
 private extension Dice { mutating func wild(_ k: Float) -> V3 { let x = roll() - 0.5, y = roll() - 0.5, z = roll() - 0.5; return V3(x, y, z) * k } }

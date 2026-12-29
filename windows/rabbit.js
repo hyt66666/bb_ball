@@ -2,6 +2,7 @@
 
 import * as THREE from './node_modules/three/build/three.module.js'
 import {Desk} from './desk.js'
+import {pack, Run} from './pack.js'
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), mix = (a, b, t) => a + (b - a) * t
@@ -75,22 +76,18 @@ const on = (i, n) => { const y = 1 - 2 * (i + 0.5) / n, q = Math.sqrt(Math.max(0
 
 /// 一把毛。每根是一条正对镜头的细带子，沿着一串点走。
 class Coat {
-  constructor() { this.pos = []; this.tan = []; this.lit = []; this.info = []; this.ix = []; this.v = 0 }
+  constructor() { for (const k of ['pos', 'tan', 'lit', 'info']) this[k] = new Run(Float32Array); this.ix = new Run(Uint32Array); this.v = 0 }
   strand(points, lit, {wide, color, ao = 1, loose = 1, taper = 0.9}) {
     // 颜色压进一个数里，省一路数据：每个分量 7 位
-    const pack = color.reduce((s, c) => s * 128 + Math.round(Math.sqrt(clamp(c, 0, 1)) * 127), 0), K = points.length - 1
+    const ink = color.reduce((s, c) => s * 128 + Math.round(Math.sqrt(clamp(c, 0, 1)) * 127), 0), K = points.length - 1
     points.forEach((p, k) => {
       const u = k / K, g = norm(sub(points[Math.min(K, k + 1)], points[Math.max(0, k - 1)])), w = wide * (1 - taper * u ** 2.2), l = lit[k] ?? lit[0]
-      for (const s of [-1, 1]) { this.pos.push(...p); this.tan.push(...g); this.lit.push(...l, loose); this.info.push(u, s * w, pack, ao) }
+      for (const s of [-1, 1]) { this.pos.push(...p); this.tan.push(...g); this.lit.push(...l, loose); this.info.push(u, s * w, ink, ao) }
       if (k < K) { const q = this.v + k * 2; this.ix.push(q, q + 1, q + 2, q + 1, q + 3, q + 2) }
     })
     this.v += points.length * 2
   }
-  mesh() {
-    const g = new THREE.BufferGeometry(), put = (n, a, k) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), k))
-    put('position', this.pos, 3); put('tangentDir', this.tan, 3); put('ball', this.lit, 4); put('info', this.info, 4)
-    g.setIndex(new THREE.BufferAttribute(new Uint32Array(this.ix), 1)); return g
-  }
+  mesh() { return pack({position: [this.pos.done(), 3], tangentDir: [this.tan.done(), 3], ball: [this.lit.done(), 4], info: [this.info.done(), 4]}, this.ix.done()) }
 }
 
 /// 让一根毛自己长出来：先朝 d 走，越走越往下坠，碰到皮就贴着滑。

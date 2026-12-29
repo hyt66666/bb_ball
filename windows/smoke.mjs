@@ -176,6 +176,13 @@ try {
     shot(1, null); shot(1, null); const a = shot(1, null), b = shot(1, null), c = shot(2.5, 0xd8434a); return [off(a, b), off(b, c)]
   })()`)
   check('兔子的毛和眼睛没变', diff[1] <= diff[0] + 20, `同样的画两次差 ${diff[0]}，调过的差 ${diff[1]}`)
+  // 毛传给显卡以后自己不留底，显卡重启过（睡醒、换驱动）得能重新长出来
+  const back = await app.run(`(async () => {
+    const shot = () => check.pixels(3, 1, null), nap = m => new Promise(r => setTimeout(r, m)), gl = document.querySelector('canvas').getContext('webgl2').getExtension('WEBGL_lose_context')
+    shot(); shot(); const a = shot(); gl.loseContext(); await nap(300); gl.restoreContext(); await nap(300); shot(); shot(); const b = shot()
+    return [a.reduce((n, x, i) => n + (Math.abs(x - b[i]) > 8), 0), new Set(b).size]
+  })()`)
+  check('显卡重启过，毛能长回来', back[0] <= diff[0] + 20 && back[1] > 50, `差 ${back[0]}`)
   png('furs.png', await app.run('check.furs()')); png('eyes.png', await app.run('check.eyes()'))
 
   // 调色盘开着、刚调完就关：要退得干净，刚调的也得存上。以前计时器还在碰没了的窗口，会一直弹报错

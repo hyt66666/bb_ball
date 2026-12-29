@@ -139,6 +139,7 @@ function menus() {
   ]))
 }
 
+app.commandLine.appendSwitch('js-flags', '--expose-gc')   // 见 pack.js
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
   app.on('second-instance', () => { if (win) show(true) })   // 收起来以后再双击一次，就是要它出来

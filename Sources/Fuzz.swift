@@ -50,6 +50,29 @@ func paint(_ c: String) -> String { "\n_output.color = float4(mix(\(c) * 12.92, 
 
 func source<T>(_ a: [T], _ s: SCNGeometrySource.Semantic, _ n: Int) -> SCNGeometrySource { a.withUnsafeBytes { SCNGeometrySource(data: Data($0), semantic: s, vectorCount: a.count, usesFloatComponents: true, componentsPerVector: n, bytesPerComponent: 4, dataOffset: 0, dataStride: MemoryLayout<T>.stride) } }
 
+let gpu = MTLCreateSystemDefaultDevice()!
+
+/// 毛的一路数据，几百万个数。直接写在显卡要读的那块内存里，从头到尾只有这一份；用数组攒好再交给 SceneKit 的话，前后要留三份，还有一堆扔掉的旧块系统收不回去。
+struct Run {
+    /// 先占一大片地址，写到哪页才真的用到哪页的内存。
+    private static let room = 128 << 20
+    private let at = mmap(nil, room, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0)!, size: Int
+    private(set) var count = 0
+    /// 每次往后加 n 个数，都是 4 个字节的。
+    init(_ n: Int) { size = n * 4; precondition(at != MAP_FAILED) }
+    mutating func add<T>(_ x: T) { let to = count * size; precondition(to + size <= Self.room); withUnsafeBytes(of: x) { (at + to).copyMemory(from: $0.baseAddress!, byteCount: size) }; count += 1 }
+    private func done() -> MTLBuffer {
+        let page = Int(getpagesize()), used = max(1, (count * size + page - 1) / page) * page
+        munmap(at + used, Self.room - used)
+        return gpu.makeBuffer(bytesNoCopy: at, length: used, options: .storageModeShared) { munmap($0, $1) }!
+    }
+    /// 攒完了，变成一张网格。这之后就不能再加了。
+    static func mesh(pos: Run, tan: Run, uv: Run, uv2: Run, color: Run, ix: Run) -> SCNGeometry {
+        func source(_ r: Run, _ f: MTLVertexFormat, _ s: SCNGeometrySource.Semantic) -> SCNGeometrySource { SCNGeometrySource(buffer: r.done(), vertexFormat: f, semantic: s, vertexCount: r.count, dataOffset: 0, dataStride: r.size) }
+        return SCNGeometry(sources: [source(pos, .float3, .vertex), source(tan, .float3, .normal), source(uv, .float2, .texcoord), source(uv2, .float2, .texcoord), source(color, .float4, .color)], elements: [SCNGeometryElement(buffer: ix.done(), primitiveType: .triangles, primitiveCount: ix.count * 2, bytesPerIndex: 4)])
+    }
+}
+
 enum Fur {
     static let seg = 3
     static let eye: [V3] = [dir(-18, -3), dir(18, -3)], cheek: [V3] = [dir(-34, -15), dir(34, -15)], mouth = dir(0, -11)
@@ -61,19 +84,17 @@ enum Fur {
 
     /// 一把毛攒成一个网格。
     private struct Coat {
-        var pos: [V3] = [], tan: [V3] = [], uv: [SIMD2<Float>] = [], uv2: [SIMD2<Float>] = [], nrm: [SIMD4<Float>] = [], ix: [Int32] = []
+        var pos = Run(3), tan = Run(3), uv = Run(2), uv2 = Run(2), nrm = Run(4), ix = Run(6)
         /// 从 root 朝 n 长出来，弯向 tip。
         mutating func hair(_ root: V3, _ n: V3, _ tip: V3, wide: Float, tone: Float, pink: Float, loose: Float) {
             let base = Int32(pos.count), m = root + n * length(tip - root) * 0.45
             for k in 0...seg {
                 let u = Float(k) / Float(seg), a = root + (m - root) * u, b = m + (tip - m) * u, g = normalize(b - a + n * 1e-4)
-                for s: Float in [-1, 1] { pos.append(a + (b - a) * u); tan.append(g); uv.append([u, s * wide * (1 - u * u * 0.88)]); uv2.append([tone, pink]); nrm.append(SIMD4(n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, n.z * 0.5 + 0.5, loose)) }
-                if k < seg { let q = base + Int32(k * 2); ix += [q, q + 1, q + 2, q + 1, q + 3, q + 2] }
+                for s: Float in [-1, 1] { pos.add(a + (b - a) * u); tan.add(g); uv.add(SIMD2(u, s * wide * (1 - u * u * 0.88))); uv2.add(SIMD2(tone, pink)); nrm.add(SIMD4(n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, n.z * 0.5 + 0.5, loose)) }
+                if k < seg { let q = base + Int32(k * 2); ix.add(SIMD8(q, q + 1, q + 2, q + 1, q + 3, q + 2, 0, 0)) }
             }
         }
-        func mesh() -> SCNGeometry {
-            return SCNGeometry(sources: [source(pos, .vertex, 3), source(tan, .normal, 3), source(uv, .texcoord, 2), source(uv2, .texcoord, 2), source(nrm, .color, 4)], elements: [SCNGeometryElement(indices: ix, primitiveType: .triangles)])
-        }
+        func mesh() -> SCNGeometry { Run.mesh(pos: pos, tan: tan, uv: uv, uv2: uv2, color: nrm, ix: ix) }
     }
 
     /// 身上的毛；爪子是同一套，毛少一点、粗一点，没有眼睛嘴巴。
@@ -390,7 +411,7 @@ struct PuffView: NSViewRepresentable {
     }
 
     @MainActor final class Driver: NSObject, MTKViewDelegate {
-        let pen = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+        let pen = SCNRenderer(device: gpu, options: nil)
         var now = Now()
         private lazy var queue = pen.device?.makeCommandQueue()
         private var made: [Bool: any Doll] = [:], shown: Bool?
@@ -447,7 +468,7 @@ struct PuffView: NSViewRepresentable {
 
 /// 画一张静止的：做图标、做说明图用。
 @MainActor func snap(_ puff: any Doll, _ skin: Int, look: SIMD2<Double> = .zero, wink: [Bool] = [false, false], fur: Double = 1, eye: Int? = nil, size: CGSize) -> NSImage {
-    let ren = SCNRenderer(device: nil, options: nil)
+    let ren = SCNRenderer(device: gpu, options: nil)
     ren.scene = puff.scene; ren.pointOfView = puff.camera
     puff.wear(skin); (puff as? Puff)?.groom(fur, eye)
     // 毛和眼睛都是慢慢跟过去的，先空跑一小段让它们到位

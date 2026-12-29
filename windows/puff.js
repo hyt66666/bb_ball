@@ -4,6 +4,7 @@
 import * as THREE from './node_modules/three/build/three.module.js'
 import {Rabbit} from './rabbit.js'
 import {Desk, side, tap} from './desk.js'
+import {pack} from './pack.js'
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z)
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
@@ -63,10 +64,7 @@ class Coat {
     }
   }
   mesh() {
-    const g = new THREE.BufferGeometry(), put = (name, a, n) => g.setAttribute(name, new THREE.BufferAttribute(a.subarray(0, this.v * n), n))
-    put('position', this.pos, 3); put('tangentDir', this.tan, 3); put('ball', this.nrm, 4); put('info', this.info, 4)
-    g.setIndex(new THREE.BufferAttribute(this.ix.subarray(0, this.e), 1))
-    return g
+    return pack({position: [this.pos, 3], tangentDir: [this.tan, 3], ball: [this.nrm, 4], info: [this.info, 4]}, this.ix)
   }
 }
 
@@ -272,7 +270,8 @@ function blob() {
 
 const renderer = new THREE.WebGLRenderer({canvas: document.querySelector('canvas'), alpha: true, antialias: true})
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
-const made = {}
+let made = {}
+renderer.domElement.addEventListener('webglcontextrestored', () => { made = {} })   // 显卡重启过，毛的数据没了，重新长
 /// 毛球和兔子各长一次毛，用到才长。
 const puffFor = (skin, fur = now.fur, eye = now.eye) => { const k = !!skins[skin].rabbit, p = made[k] ??= k ? new Rabbit({iris: glass, shade: shadow}) : new Puff(); p.wear(skin); p.groom?.(fur, eye); return p }
 let now = {on: true, skin: 0, color: null, size: 1, fur: 1, eye: null, look: [0, 0], wink: [false, false], pad: {l: 0, t: 0, r: 0, b: 0}}, frames = 0, size = ''
