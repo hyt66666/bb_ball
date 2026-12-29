@@ -3,7 +3,7 @@
 
 import * as THREE from './node_modules/three/build/three.module.js'
 import {Rabbit} from './rabbit.js'
-import {Desk, spot, tap} from './desk.js'
+import {Desk, side, tap} from './desk.js'
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z)
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
@@ -179,7 +179,7 @@ export class Puff {
     this.scene.add(this.shade, this.fluff, ...this.paws, this.desk.group)
   }
 
-  wear(i) { for (const k of ['top', 'low', 'dark', 'tip', 'blush']) this.look[k].value.set(skins[i][k]); this.desk.wear(skins[i].low, 0xfffaf2, skins[i].blush) }
+  wear(i) { for (const k of ['top', 'low', 'dark', 'tip', 'blush']) this.look[k].value.set(skins[i][k]); this.desk.wear(skins[i].low, 0xfffaf2, skins[i].blush, skins[i].dark) }
 
   /// t 是几秒了；look 是鼠标在哪个方向（x 右 y 上，越远越接近 1）；wink 是左右眼有没有被点；still 是不要动。
   set(t, look, wink, still = false) {
@@ -207,7 +207,7 @@ export class Puff {
     this.desk.set(t); this.fluff.position.y -= this.desk.nod(t) * 0.035
     this.paws.forEach((o, i) => {
       const k = this.desk.out, p = this.desk.paw(i, t); o.visible = k > 0.02
-      o.position.set(i ? 0.42 : -0.42, -0.75, 0.55).lerp(p.add(V(0, 0.14, -0.02)), k); o.scale.set(0.205, 0.180, 0.225).multiplyScalar(0.4 + 0.6 * k)
+      o.position.set(i ? 0.42 : -0.42, -0.75, 0.55).lerp(p.add(V(0, 0.11, -0.22)), k); o.scale.set(0.175, 0.155, 0.200).multiplyScalar(0.4 + 0.6 * k)
     })
     this.shade.position.x = 0.10 + x; this.shade.scale.set(q, q, 1)
   }
@@ -280,7 +280,7 @@ function type({key, text}) {
   const rabbit = skins[now.skin].rabbit, [x, y, far, rise] = rabbit ? [82, 50, 62, -34] : [53, 14, 38, -30], o = document.createElement('span'), all = document.querySelectorAll('.pop')
   if (all.length > 14) all[0].remove()
   o.className = 'pop'; o.textContent = text
-  o.style.cssText = `left: ${now.pad.l + x + (spot(key)[0] / 4.5 - 1) * far * 0.9 + [-8, 8, 0][nth % 3]}px; top: ${now.pad.t + y + [0, -7, 4][nth++ % 3]}px; --rise: ${rise}px; --ink: ${rabbit ? '#6c5547' : '#' + skins[now.skin].dark.toString(16).padStart(6, '0')}`
+  o.style.cssText = `left: ${now.pad.l + x + side(key) * far * 0.9 + [-8, 8, 0][nth % 3]}px; top: ${now.pad.t + y + [0, -7, 4][nth++ % 3]}px; --rise: ${rise}px; --ink: ${rabbit ? '#6c5547' : '#' + skins[now.skin].dark.toString(16).padStart(6, '0')}`
   o.onanimationend = () => o.remove(); document.body.append(o)
 }
 window.pet?.key(type)

@@ -295,7 +295,7 @@ final class Puff: Doll, @unchecked Sendable {
         guard i != worn else { return }
         worn = i; let k = Skin.all[i]
         for (n, c) in [("top", k.top), ("low", k.low), ("dark", k.dark), ("tip", k.tip), ("blush", k.blush)] { hair.setValue(linear(c), forKey: n); core.setValue(linear(c), forKey: n) }
-        desk.wear(k.low, 0xfffaf2, k.blush)
+        desk.wear(k.low, 0xfffaf2, k.blush, k.dark)
     }
 
     func set(_ t: Double, look: SIMD2<Double>, wink: [Bool], still: Bool) {
@@ -324,7 +324,7 @@ final class Puff: Doll, @unchecked Sendable {
         desk.set(t); fluff.position.y -= CGFloat(desk.nod(t) * 0.035)
         for (i, o) in paws.enumerated() {
             let k = Float(desk.out), a = V3(i == 1 ? 0.42 : -0.42, -0.75, 0.55); o.isHidden = k <= 0.02
-            o.simdPosition = a + (desk.paw(i, t) + V3(0, 0.14, -0.02) - a) * k; o.simdScale = V3(0.205, 0.180, 0.225) * (0.4 + 0.6 * k)
+            o.simdPosition = a + (desk.paw(i, t) + V3(0, 0.11, -0.22) - a) * k; o.simdScale = V3(0.175, 0.155, 0.200) * (0.4 + 0.6 * k)
         }
         shade.position.x = 0.10 - p.roll * 1.1; shade.scale = SCNVector3(q, q, 1)
     }

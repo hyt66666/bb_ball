@@ -101,11 +101,11 @@ try {
   const h = await now(); check('收起来的，开了也不露面', !h.on && h.skin === 1, JSON.stringify(h))
   const again = start(); check('再开一次就叫出来，不会有两只', await until(async () => { const s = await now(); return s.on && s.frames > 0 && again.exitCode !== null }, 40000), JSON.stringify(await now()))
   const p = await box(); check('还在上次的地方', near(p.x, 200) && near(p.y, 200), JSON.stringify(p))
-  let press = async () => {}, heard = async () => []
+  let press = async () => {}, heard = async () => [], keysHeard = []
   if (win) {
     const koffi = (await import('koffi')).default, u = koffi.load('user32.dll'), key = u.func('void __stdcall keybd_event(uint8, uint8, uint, uintptr_t)')
     press = async (v, shift) => { if (shift) key(16, 0, 0, 0); key(v, 0, 0, 0); await sleep(60); key(v, 0, 2, 0); if (shift) key(16, 0, 2, 0); await sleep(120) }
-    heard = async f => { await app.run('window.heard = []; window.listening ??= (pet.key(k => window.heard.push(k.text)), true); 1'); await f(); await sleep(400); return app.run('window.heard') }
+    heard = async f => { await app.run('window.heard = []; window.listening ??= (pet.key(k => window.heard.push(k)), true); 1'); await f(); await sleep(400); const all = await app.run('window.heard'); keysHeard = all.map(k => k.key); return all.map(k => k.text) }
     const off = await heard(async () => { await press(0x48); await press(0x49) }); check('没开「跟着打字」，按键它不听', off.length === 0, JSON.stringify(off))
   }
   png('faces.png', await app.run('check.faces()'))
@@ -118,6 +118,9 @@ try {
   const y = await box(); check('跟着打字，窗口多留一圈', y.w === 140 && y.h === 174 && near(y.x, 188) && near(y.y, 160), JSON.stringify(y))
   if (win) {
     const got = await heard(async () => { await press(0x48); await press(0x49, true); await press(0x20) }); check('按什么弹什么', got.join(' ') === 'h I ␣', JSON.stringify(got))
+    // 键盘最边上的几个：位置认对了，中间的也错不了
+    await heard(async () => { for (const v of [0xc0, 0x31, 0xbb, 0x51, 0xdc, 0x41, 0xde, 0x5a, 0xbf, 0x08, 0x0d]) await press(v); await press(0x32, true) })
+    check('按哪个键就是哪个位置', keysHeard.join(' ') === "` 1 = q \\ a ' z / back enter 2", JSON.stringify(keysHeard))
     for (const v of [0x54, 0x41, 0x50]) await press(v)
     execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=New-Object Drawing.Bitmap 500,500; [Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size); $b.Save('${path.join(out, 'typing.png')}')`])
     // 开一个小窗口，里面一个密码框、一个普通的框

@@ -7,24 +7,47 @@ import SwiftUI
 
 /// 刚敲过的键：t 是几秒敲的，hand 是哪只爪子。只留最近几个，几秒就忘。
 enum Taps {
-    struct Hit { let t: Double, col: Float, row: Float, hand: Int }
+    struct Hit { let t: Double, name: String, hand: Int }
     struct Log { var hits: [Hit] = [], last = -1e9, hand = 0 }
     static let log = OSAllocatedUnfairLock(initialState: Log())
-    private static let rows = ["qwertyuiop", "asdfghjkl;", "zxcvbnm,./", ""].map(Array.init), digits = Array("1234567890")
-    private static let named: [String: (Float, Float)] = ["space": (4.5, 3), "enter": (9, 1), "back": (9, 0), "tab": (0, 0), "esc": (0, 0), "left": (7, 3), "up": (8, 2), "down": (8, 3), "right": (9, 3)]
-    /// 这个键在第几列（0 到 9）、第几排（0 到 3）。小键盘上没有的键，随便找个固定的地方。
-    static func spot(_ key: String) -> (Float, Float) {
-        if let p = named[key] { return p }
-        guard let k = key.first else { return (4.5, 1) }
-        if let d = digits.firstIndex(of: k), key.count == 1 { return (Float(d), 0) }
-        if key.count == 1 { for (r, s) in rows.enumerated() { if let c = s.firstIndex(of: k) { return (Float(c), Float(r)) } } }
-        let n = Int(k.utf16.first!); return (Float(n % 10), Float((n >> 2) % 3))
-    }
+    /// 照着真键盘摆：一排一排从左到右，冒号后面是几格宽，没写就是一格。上下方向键叠在一格里。Windows 版摆的是 Windows 键盘，只有两头和最下面一排不一样。
+    private static let board = [
+        "esc:1.5 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 lock",
+        "` 1 2 3 4 5 6 7 8 9 0 - = back:1.5",
+        "tab:1.5 q w e r t y u i o p [ ] \\",
+        "caps:1.75 a s d f g h j k l ; ' enter:1.75",
+        "shift:2.25 z x c v b n m , . / shift2:2.25",
+        "fn ctrl alt cmd:1.25 space:5 cmd2:1.25 alt2 left up right",
+    ]
+    /// 左手管到每排的第几格：5、t、g、b 归左手，6、y、h、n 归右手。
+    private static let split: [Float] = [6.5, 6, 6.5, 6.75, 7.25, 6.9]
+    static let wide: Float = 14.5
+    /// 每个键：x、z 是离键盘正中几格，w、d 是几格宽、几格深。
+    struct Cap { let x, z, w, d: Float, hand: Int }
+    static let plan: [String: Cap] = {
+        var all: [String: Cap] = [:]
+        for (r, line) in board.enumerated() {
+            var left: Float = 0
+            for one in line.split(separator: " ") {
+                let p = one.split(separator: ":"), w = p.count > 1 ? Float(p[1])! : 1, x = left + w / 2; left += w
+                func put(_ name: String, _ z: Float, _ d: Float) { all[name] = Cap(x: x - wide / 2, z: Float(r) - 2.5 + z, w: w, d: d, hand: x < split[r] ? 0 : 1) }
+                if p[0] == "up" { put("up", -0.25, 0.5); put("down", 0.25, 0.5) } else { put(String(p[0]), 0, 1) }
+            }
+        }
+        return all
+    }()
+    /// 小键盘上没有的键，按到意思一样的那个上：苹果键盘上 Home 就是 fn 加左箭头。
+    private static let same = ["home": "left", "end": "right", "pgup": "up", "pgdn": "down", "del": "back"]
+    static func spot(_ key: String) -> String { plan[key] != nil ? key : same[key] ?? "space" }
+    /// 这个键偏左还是偏右，-1 到 1。
+    static func side(_ key: String) -> Double { Double(plan[spot(key)]!.x / (wide / 2)) }
+
+    /// 空格两只爪子轮着来。
     static func tap(_ key: String, _ t: Double) {
-        let (col, row) = spot(key)
+        let name = spot(key)
         log.withLock { l in
-            l.hand = col == 4.5 ? 1 - l.hand : col < 4.5 ? 0 : 1; l.last = t
-            l.hits = Array((l.hits.filter { t - $0.t < 4 } + [Hit(t: t, col: col, row: row, hand: l.hand)]).suffix(24))
+            l.hand = name == "space" ? 1 - l.hand : plan[name]!.hand; l.last = t
+            l.hits = Array((l.hits.filter { t - $0.t < 4 } + [Hit(t: t, name: name, hand: l.hand)]).suffix(24))
         }
     }
 }
@@ -41,24 +64,22 @@ private func plastic() -> SCNMaterial {
 final class Desk {
     let group = SCNNode()
     private(set) var out = 0.0
-    private let at: V3, u: Float, top: Float, board = plastic(), keys = plastic(), mark = plastic()
-    private var was = 0.0, caps: [(col: Float, row: Float, node: SCNNode)] = [], log = Taps.Log()
+    private let at: V3, u: Float, top: Float, board = plastic(), keys = plastic(), mark = plastic(), hot = plastic()
+    private var was = 0.0, caps: [(name: String, node: SCNNode, dyed: Bool, lit: Bool)] = [], log = Taps.Log()
 
     /// at 是键盘中间放哪，wide 多宽，tilt 往镜头这边翻多少。
     init(_ at: V3, wide: Float, tilt: Float) {
-        self.at = at; u = wide / 10.7; top = u * 0.62
+        self.at = at; u = wide / (Taps.wide + 0.6); top = u * 0.62
         group.eulerAngles.x = CGFloat(tilt); group.isHidden = true
         func add(_ w: Float, _ h: Float, _ d: Float, _ r: Float, _ m: SCNMaterial) -> SCNNode { let b = SCNBox(width: CGFloat(w), height: CGFloat(h), length: CGFloat(d), chamferRadius: CGFloat(r)); b.materials = [m]; let n = SCNNode(geometry: b); group.addChildNode(n); return n }
-        _ = add(wide, u * 0.62, u * 4.6, u * 0.28, board)
-        for r in 0..<4 { for c in 0..<10 {
-            if r == 3, c > 2, c < 7 { continue }
-            let bar = r == 3 && c == 2, dyed = bar || r == 1 && c == 9 || r == 0 && c == 0
-            caps.append((bar ? 4.5 : Float(c), Float(r), add(bar ? u * 4.86 : u * 0.86, u * 0.42, u * 0.86, u * 0.16, dyed ? mark : keys)))
-        } }
-        for k in caps { k.node.simdPosition = key(k.col, k.row) }
+        _ = add(wide, u * 0.62, u * 6.6, u * 0.30, board)
+        for (name, k) in Taps.plan {
+            let dyed = ["esc", "enter", "space"].contains(name), n = add(u * (k.w - 0.13), u * 0.46, u * (k.d - 0.13), u * 0.15, dyed ? mark : keys)
+            n.simdPosition = key(k.x, k.z); caps.append((name, n, dyed, false))
+        }
     }
-    private func key(_ col: Float, _ row: Float) -> V3 { V3((col - 4.5) * u, top * 0.72, (row - 1.5) * u * 1.04) }
-    func wear(_ b: Int, _ k: Int, _ m: Int) { for (x, c) in [(board, b), (keys, k), (mark, m)] { x.setValue(linear(c), forKey: "dye") } }
+    private func key(_ col: Float, _ row: Float) -> V3 { V3(col * u, top * 0.72, row * u) }
+    func wear(_ b: Int, _ k: Int, _ m: Int, _ h: Int) { for (x, c) in [(board, b), (keys, k), (mark, m), (hot, h)] { x.setValue(linear(c), forKey: "dye") } }
 
     /// 停下来三秒半就收回去。
     func set(_ t: Double) {
@@ -67,18 +88,19 @@ final class Desk {
         out += (to - out) * min(1, dt * (to > 0 ? 14 : 7)); if abs(to - out) < 0.004 { out = to }
         group.isHidden = out <= 0.02
         group.simdPosition = V3(at.x, at.y - Float(1 - out) * 0.20, at.z); group.simdScale = V3(repeating: max(Float(out), 0.01))
-        for c in caps {
-            let d = log.hits.last { $0.col == c.col && $0.row == c.row }.map { t - $0.t } ?? 9
+        for (i, c) in caps.enumerated() {
+            let d = log.hits.last { $0.name == c.name }.map { t - $0.t } ?? 9
             c.node.simdPosition.y = top * 0.72 - u * 0.30 * Float(d < 0.10 ? 1 : clamp(1 - (d - 0.10) / 0.10))
+            if c.lit != (d < 0.35) { caps[i].lit.toggle(); c.node.geometry!.materials = [caps[i].lit ? hot : c.dyed ? mark : keys] }   // 刚敲的变个颜色，爪子抬起来看得见是哪个
         }
     }
     /// 第 i 只爪子的掌心该在哪：刚敲的时候贴着键，马上弹起来，然后悬在键上面等下一个。
     func paw(_ i: Int, _ t: Double) -> V3 {
-        let all = log.hits.filter { $0.hand == i }, h = all.last, g = all.dropLast().last, d = h.map { t - $0.t } ?? 9, home = SIMD2<Float>(i == 1 ? 6.6 : 2.4, 1.4)
-        let here = h.map { SIMD2($0.col, $0.row) } ?? home, busy = h != nil && d < 1.2
-        let from = busy ? (g != nil && h!.t - g!.t < 0.8 ? SIMD2(g!.col, g!.row) : home) : here, to = busy ? here : home
+        let all = log.hits.filter { $0.hand == i }, h = all.last, g = all.dropLast().last, d = h.map { t - $0.t } ?? 9, spot = { (n: String) in let k = Taps.plan[n]!; return SIMD2(k.x, k.z) }, home = spot(i == 1 ? "k" : "d")
+        let here = h.map { spot($0.name) } ?? home, busy = h != nil && d < 1.2
+        let from = busy ? (g != nil && h!.t - g!.t < 0.8 ? spot(g!.name) : home) : here, to = busy ? here : home
         let k = h == nil ? 1 : Float(clamp((d < 1.2 ? d + 0.05 : d - 1.2) / 0.09)), s = from + (to - from) * k, p = key(s.x, s.y)
-        let up = d < 0.07 ? -0.10 : 0.22 + 1.6 * max(0, sin(clamp((d - 0.07) / 0.22) * .pi))
+        let up = d < 0.07 ? -0.10 : 0.30 + 2.2 * max(0, sin(clamp((d - 0.07) / 0.22) * .pi))
         return group.simdConvertPosition(V3(p.x, p.y + u * Float(0.21 + up), p.z), to: nil)
     }
     /// 刚敲那一下，身子跟着顿一顿。
@@ -93,7 +115,7 @@ struct Pop: Identifiable {
     let id: Int, text: String, x, y, rise: Double, ink: Int, born: Double
 
     init(id: Int, key: String, text: String, skin: Skin, born: Double) {
-        let far = skin.rabbit ? 62.0 : 38, side = Double(Taps.spot(key).0) / 4.5 - 1
+        let far = skin.rabbit ? 62.0 : 38, side = Taps.side(key)
         self.id = id; self.text = text; self.born = born; ink = skin.rabbit ? 0x6c5547 : skin.dark; rise = skin.rabbit ? -34 : -30
         x = (skin.rabbit ? 82 : 53) + side * far * 0.9 + [-8, 8, 0][id % 3]; y = (skin.rabbit ? 50 : 14) + [0, -7, 4][id % 3]
     }

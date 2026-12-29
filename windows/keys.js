@@ -2,6 +2,11 @@
 
 const special = {8: ['back', '⌫'], 9: ['tab', '⇥'], 13: ['enter', '⏎'], 27: ['esc', 'Esc'], 32: ['space', '␣'], 33: ['pgup', 'PgUp'], 34: ['pgdn', 'PgDn'], 35: ['end', 'End'], 36: ['home', 'Home'], 37: ['left', '←'], 38: ['up', '↑'], 39: ['right', '→'], 40: ['down', '↓'], 46: ['del', 'Del']}
 for (let i = 1; i <= 12; i++) special[111 + i] = [`f${i}`, `F${i}`]
+/// 键在键盘上的哪个位置：按扫描码认，跟输入法、键盘布局、按没按 Shift 都没关系。小键盘区的数字按到上面那排数字上。
+const place = {0x56: 'shift'}
+for (const [from, s] of [[0x02, '1234567890-='], [0x10, 'qwertyuiop[]'], [0x1e, "asdfghjkl;'`"], [0x2b, '\\zxcvbnm,./']]) [...s].forEach((c, i) => { place[from + i] = c })
+const pad = {106: '8', 107: '=', 109: '-', 110: '.', 111: '/'}
+for (let i = 0; i < 10; i++) pad[96 + i] = `${i}`
 const span = (a, b) => Array.from({length: b - a + 1}, (_, i) => a + i)
 const all = [...Object.keys(special).map(Number), ...span(48, 57), ...span(65, 90), ...span(96, 107), ...span(109, 111), ...span(186, 192), ...span(219, 222), 226]
 
@@ -28,7 +33,7 @@ module.exports = () => {
   }
   return {
     rest() { fresh = true; held = new Set() },
-    /// 上次问过之后新按下去的键：key 是哪个键，text 是要弹出来的字。
+    /// 上次问过之后新按下去的键：key 是键盘上哪个位置的键，text 是要弹出来的字。
     poll() {
       const now = new Set(), hit = []
       for (const k of all) { const s = state(k); if (s < 0) now.add(k); if ((s < 0 || s & 1) && !held.has(k)) hit.push(k) }
@@ -38,8 +43,8 @@ module.exports = () => {
       const id = thread(front(), null); if (secret(id)) return []
       const shift = down(16), ctrl = down(17), alt = down(18), win = down(91) || down(92), graph = ctrl && alt, caps = !!(lock(20) & 1)
       return hit.map(vk => {
-        const [key, name] = special[vk] ?? [letter(vk, id) || '?', letter(vk, id, shift, caps, graph)], mods = `${ctrl && !graph ? 'Ctrl+' : ''}${alt && !graph ? 'Alt+' : ''}${win ? 'Win+' : ''}`
-        return {key, text: mods ? mods + (special[vk] ? name : key.toUpperCase()) : name || key}
+        const char = letter(vk, id), [key, name] = special[vk] ?? [pad[vk] ?? place[scan(vk, 0) & 0xff] ?? char, letter(vk, id, shift, caps, graph)], mods = `${ctrl && !graph ? 'Ctrl+' : ''}${alt && !graph ? 'Alt+' : ''}${win ? 'Win+' : ''}`
+        return {key, text: mods ? mods + (special[vk] ? name : char.toUpperCase()) : name || char || '?'}
       })
     },
   }
