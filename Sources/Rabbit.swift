@@ -39,6 +39,11 @@ private let head = Lump(k: 0.22, parts: [Ball(V3(0, 0.02, 0), V3(0.68, 0.68, 0.6
 private let body = Lump(k: 0.30, parts: [Ball(V3(0.62, -0.28, -0.62), V3(0.98, 0.82, 0.98)), Ball(V3(0.22, -0.40, -0.18), V3(0.80, 0.68, 0.72)), Ball(V3(-0.36, -0.58, 0.30), V3(0.48, 0.46, 0.44))]), BODY = V3(0.30, -0.38, -0.26), BACK = V3(0.62, 0, -0.78)
 private func leg(_ s: Float) -> Lump { Lump(k: 0.08, parts: [Ball(V3(HEAD.x + s * 0.25, -0.92, 0.78), V3(0.165, 0.20, 0.18)), Ball(V3(HEAD.x + s * 0.25, -1.05, 0.94), V3(0.170, 0.095, 0.21))]) }
 private func inLeg(_ s: Float) -> V3 { V3(HEAD.x + s * 0.25, -1.00, 0.86) }
+/// 打字时伸出来的胳膊：一整条，朝着 +z，尽头是爪子。平时整条藏在身子里，打字时朝着键伸出去，后半截一直埋在胸口的毛里，跟身子才连得上。
+private let PALM: Float = 0.79   // 掌心在胳膊的多远处
+private func shoulder(_ s: Float) -> V3 { V3(HEAD.x + s * 0.27, -0.58, 0.46) }
+private func thick(_ z: Float) -> Float { let a = mix(0.165, 0.120, smooth(0.2, 0.68, z)) * smooth(0.90, 0.78, z), q = (z - PALM) / 0.175, b = 0.158 * max(0, 1 - q * q).squareRoot(); return max(a, b) + 0.02 * smooth(0.05, 0, abs(a - b)) * (z < PALM ? 1 : 0) }
+private func arm(_ z: Float, _ a: Float) -> (p: V3, n: V3) { let e: Float = 0.006, d = (thick(z + e) - thick(z - e)) / (2 * e), flat = 1 - 0.16 * smooth(0.60, PALM, z); return (V3(cos(a) * thick(z), sin(a) * thick(z) * flat, z), unit(V3(cos(a), sin(a) / flat, -d))) }
 private let CHEST = V3(HEAD.x + 0.02, -0.70, 0.52), chest = Lump(k: 0.1, parts: [Ball(CHEST, V3(0.66, 0.46, 0.44))])   // 下巴底下蓬蓬的白胸口
 /// 身上这一点有多黄：脖子后面一整圈是白披肩，再往后到屁股都是黄棕的，肚皮底下白。
 private func tan(_ p: V3) -> Float { smooth(0.06, 0.18, dot(p, BACK) + 0.05 * sin(p.y * 7)) * smooth(-1.06, -0.90, p.y) }
@@ -271,6 +276,15 @@ private func growBody() -> (trunk: SCNGeometry, paws: [SCNGeometry]) {
     return (coat.mesh(), paws)
 }
 
+private func growArm() -> SCNGeometry {
+    var r = Dice(), coat = Coat()
+    for i in 0..<5200 {
+        let z = 0.12 + 0.843 * r.roll(), at = arm(z, Float(i) * 2.399963), paw = smooth(0.58, 0.76, z), d = unit(at.n * 0.75 + V3(0, 0, mix(1.1, 0.7, paw)) + r.wild(0.6)), tone = r.roll()
+        coat.strand(fall(at.p, d, mix(0.14, 0.065, paw) * (0.7 + r.roll() * 0.6), steps: 3, drop: 0.12).pts, [at.n], wide: 0.0055, color: lerp(lerp(CREAM, TAUPE, 0.25 * tone), lerp(CREAM, WHITE, 0.4 + tone * 0.6), smooth(0.30, 0.66, z)), ao: mix(0.86, 1, smooth(0.35, 0.65, z)), loose: 0.08)
+    }
+    return coat.mesh()
+}
+
 // MARK: - 皮：毛底下垫着的，免得缝里透光
 
 /// 一张 cols × rows 的网，每个点在哪、朝哪、什么颜色由 at 说（u、v 都是 0 到 1）。
@@ -346,7 +360,7 @@ final class Rabbit: Doll, @unchecked Sendable {
     let scene = SCNScene(), camera = SCNNode()
     private let trunk = SCNNode(), face = SCNNode(), fur = furry(), iris = glass(0.18)
     private let desk = Desk(V3(HEAD.x, -1.05, 1.42), wide: 1.62, tilt: 0.18)
-    private var paws: [SCNNode] = [], lids: [SCNNode] = [], close = [lid, lid]
+    private var paws: [SCNNode] = [], arms: [SCNNode] = [], lids: [SCNNode] = [], close = [lid, lid]
     private var eyes = SIMD2<Double>.zero, turn = SIMD2<Double>.zero, lag = 0.0, was = (roll: 0.0, t: 0.0)
 
     init() {
@@ -355,6 +369,8 @@ final class Rabbit: Doll, @unchecked Sendable {
         let grown = growBody(); put(grown.trunk, fur, trunk); put(hide(body, BODY) { lerp(CREAM, UMBER, tan($0)) }, skin, trunk)
         put(hide(chest, CHEST) { _ in CREAM }, skin, trunk)
         for (i, s) in [Float(-1), 1].enumerated() { let o = SCNNode(); put(grown.paws[i], fur, o); put(hide(leg(s), inLeg(s)) { _ in CREAM }, skin, o); paws.append(o); scene.rootNode.addChildNode(o) }
+        let sleeve = growArm(), tube = sheet(28, 40) { u, v in let a = arm(0.05 + v * 0.914, u * 2 * .pi); return (a.p - a.n * 0.012, a.n, CREAM) }
+        for _ in 0..<2 { let o = SCNNode(); put(sleeve, fur, o); put(tube, skin, o); o.isHidden = true; arms.append(o); scene.rootNode.addChildNode(o) }
         desk.wear(0xcdb9a6, 0xfff8ee, 0xecc0b8); scene.rootNode.addChildNode(desk.group)
         put(growHead(), fur, face)
         put(hide(head, .zero) { q in q.z > 0.05 && abs(q.x) < mask(q.y) + 0.01 ? lerp(WHITE, PINK, snout(q) * 0.85) : eyeward(q) < 0.20 ? GREY : q.y > 0.30 && q.z > 0 ? TAUPE : lerp(lerp(DEEP, TAUPE, 0.4), CREAM, smooth(-0.35, -0.55, q.y)) }, skin, face)
@@ -390,11 +406,13 @@ final class Rabbit: Doll, @unchecked Sendable {
         trunk.scale = SCNVector3(1 + breath * 0.006, 1 + breath * 0.010, 1 + breath * 0.006)
         face.position = SCNVector3(Double(HEAD.x) + turn.x * 0.06, Double(HEAD.y) + breath * 0.010 + turn.y * 0.03, Double(HEAD.z))
         face.eulerAngles = SCNVector3(-turn.y * (turn.y > 0 ? 0.32 : 0.16) - 0.14, turn.x * 0.52 + 0.10, roll - 0.11 - turn.x * 0.05)
-        // 打字：两只前脚搭到键盘上，轮着敲
+        // 打字：两只前脚缩进胸口的毛里，换成两条胳膊朝键盘伸出去，轮着敲
         desk.set(t); face.position.y -= CGFloat(desk.nod(t) * 0.022)
         for i in 0..<2 {
-            let p = desk.paw(i, t), k = Float(desk.out), x = HEAD.x + (i == 1 ? 0.25 : -0.25)
-            paws[i].simdPosition = V3(clamp((p.x - x) * 0.85, -0.38, 0.38), p.y + 0.03 + 1.05, (p.z - 1.42) * 0.70 + 0.42) * k
+            let s: Float = i == 1 ? 1 : -1, p = desk.paw(i, t), k = Float(desk.out), x = HEAD.x + s * 0.25, from = shoulder(s)
+            paws[i].simdPosition = V3(0, 0.12, -0.46) * k; paws[i].isHidden = k > 0.98
+            let to = lerp(V3(x, -1.00, 0.96), V3(x + clamp((p.x - x) * 0.92, -0.46, 0.46), p.y + 0.115, p.z - 0.03), k), way = unit(to - from)
+            arms[i].isHidden = k <= 0.02; arms[i].simdPosition = to - way * PALM; arms[i].simdOrientation = simd_quatf(from: V3(0, 0, 1), to: way)
         }
         for i in 0..<2 {
             close[i] += ((wink[i] || blink ? 0.95 : Self.lid - eyes.y * 0.22) - close[i]) * min(1, dt * 26)

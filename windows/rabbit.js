@@ -264,10 +264,29 @@ function growBody() {
   return {trunk: coat.mesh(), paws}
 }
 
+/// 打字时伸出来的胳膊：一整条，朝着 +z，尽头是爪子。平时整条藏在身子里，打字时朝着键伸出去，后半截一直埋在胸口的毛里，跟身子才连得上。
+const PALM = 0.79   // 掌心在胳膊的多远处
+const shoulder = s => [HEAD[0] + s * 0.27, -0.58, 0.46]
+const thick = z => { const a = mix(0.165, 0.120, smooth(0.2, 0.68, z)) * smooth(0.90, 0.78, z), q = (z - PALM) / 0.175, b = 0.158 * Math.sqrt(Math.max(0, 1 - q * q)); return Math.max(a, b) + 0.02 * smooth(0.05, 0, Math.abs(a - b)) * (z < PALM ? 1 : 0) }
+const arm = (z, a) => { const e = 0.006, d = (thick(z + e) - thick(z - e)) / (2 * e), flat = 1 - 0.16 * smooth(0.60, PALM, z); return {p: [Math.cos(a) * thick(z), Math.sin(a) * thick(z) * flat, z], n: norm([Math.cos(a), Math.sin(a) / flat, -d])} }
+function growArm() {
+  const r = dice(), coat = new Coat()
+  for (let i = 0; i < 5200; i++) {
+    const z = 0.12 + 0.843 * r(), at = arm(z, i * 2.399963), paw = smooth(0.58, 0.76, z), x = r() - 0.5, y = r() - 0.5, w = r() - 0.5, d = norm(add(add([0, 0, mix(1.1, 0.7, paw)], at.n, 0.75), [x, y, w], 0.6)), tone = r()
+    coat.strand(fall(at.p, d, mix(0.14, 0.065, paw) * (0.7 + r() * 0.6), {steps: 3, drop: 0.12}).pts, [at.n], {wide: 0.0055, color: lerp(lerp(CREAM, TAUPE, 0.25 * tone), lerp(CREAM, WHITE, 0.4 + tone * 0.6), smooth(0.30, 0.66, z)), ao: mix(0.86, 1, smooth(0.35, 0.65, z)), loose: 0.08})
+  }
+  return coat.mesh()
+}
+
 /// 皮：毛底下垫着的，免得缝里透光。
 function hide(f, c, paint) {
   const g = new THREE.SphereGeometry(1, 80, 56), p = g.attributes.position, n = g.attributes.normal, col = new Float32Array(p.count * 3)
   for (let i = 0; i < p.count; i++) { const q = reach(f, c, norm([p.getX(i), p.getY(i), p.getZ(i)])), m = grad(f, q); p.setXYZ(i, ...add(q, m, -0.012)); n.setXYZ(i, ...m); col.set(paint(q), i * 3) }
+  g.setAttribute('paint', new THREE.BufferAttribute(col, 3)); return g
+}
+function armHide() {
+  const g = new THREE.PlaneGeometry(1, 1, 28, 40), p = g.attributes.position, n = g.attributes.normal, col = new Float32Array(p.count * 3)
+  for (let i = 0; i < p.count; i++) { const a = arm(0.05 + (p.getY(i) + 0.5) * 0.914, (p.getX(i) + 0.5) * Math.PI * 2); p.setXYZ(i, ...add(a.p, a.n, -0.012)); n.setXYZ(i, ...a.n); col.set(CREAM, i * 3) }
   g.setAttribute('paint', new THREE.BufferAttribute(col, 3)); return g
 }
 function earHide(e) {
@@ -332,6 +351,8 @@ export class Rabbit {
     const grown = growBody(); place(grown.trunk, fur, this.body); place(hide(body, BODY, p => lerp(CREAM, UMBER, tan(p))), skin, this.body)
     place(hide(chest, CHEST, () => CREAM), skin, this.body)
     this.paws = [-1, 1].map((s, i) => { const o = new THREE.Group(); place(grown.paws[i], fur, o); place(hide(leg(s), inLeg(s), () => CREAM), skin, o); this.scene.add(o); return o })
+    const sleeve = growArm(), tube = armHide()
+    this.arms = [0, 1].map(() => { const o = new THREE.Group(); place(sleeve, fur, o); place(tube, skin, o); o.visible = false; this.scene.add(o); return o })
     this.desk = new Desk([HEAD[0], -1.05, 1.42], 1.62, 0.18); this.desk.wear(0xcdb9a6, 0xfff8ee, 0xecc0b8); this.scene.add(this.desk.group)
     place(growHead(), fur, this.head)
     place(hide(head, [0, 0, 0], q => q[2] > 0.05 && Math.abs(q[0]) < mask(q[1]) + 0.01 ? lerp(WHITE, PINK, snout(q) * 0.85) : eyeward(q) < 0.20 ? GREY : q[1] > 0.30 && q[2] > 0 ? TAUPE : lerp(lerp(DEEP, TAUPE, 0.4), CREAM, smooth(-0.35, -0.55, q[1]))), skin, this.head)
@@ -366,11 +387,13 @@ export class Rabbit {
     this.head.position.set(HEAD[0] + this.turn[0] * 0.06, HEAD[1] + breath * 0.010 + this.turn[1] * 0.03, HEAD[2])
     this.head.rotation.set(-this.turn[1] * (this.turn[1] > 0 ? 0.32 : 0.16) - 0.14,   // 低头少低一点，不然只看得见头顶
        this.turn[0] * 0.52 + 0.10, roll - 0.11 - this.turn[0] * 0.05)
-    // 打字：两只前脚搭到键盘上，轮着敲
+    // 打字：两只前脚缩进胸口的毛里，换成两条胳膊朝键盘伸出去，轮着敲
     this.desk.set(t)
     for (const i of [0, 1]) {
-      const p = this.desk.paw(i, t), k = this.desk.out, x = HEAD[0] + (i ? 0.25 : -0.25)
-      this.paws[i].position.set(clamp((p.x - x) * 0.85, -0.38, 0.38) * k, (p.y + 0.03 + 1.05) * k, ((p.z - 1.42) * 0.70 + 0.42) * k)
+      const s = i ? 1 : -1, p = this.desk.paw(i, t), k = this.desk.out, x = HEAD[0] + s * 0.25, from = shoulder(s), o = this.arms[i]
+      this.paws[i].position.set(0, 0.12 * k, -0.46 * k); this.paws[i].visible = k <= 0.98
+      const to = lerp([x, -1.00, 0.96], [x + clamp((p.x - x) * 0.92, -0.46, 0.46), p.y + 0.115, p.z - 0.03], k), way = norm(sub(to, from))
+      o.visible = k > 0.02; o.position.set(...add(to, way, -PALM)); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...way))
     }
     this.head.position.y -= this.desk.nod(t) * 0.022
     for (const i of [0, 1]) {
