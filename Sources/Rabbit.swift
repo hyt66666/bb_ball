@@ -236,7 +236,7 @@ private func growHead() -> SCNGeometry {
     return coat.mesh()
 }
 
-private func growBody() -> SCNGeometry {
+private func growBody() -> (trunk: SCNGeometry, paws: [SCNGeometry]) {
     var r = Dice(), coat = Coat()
     let count = 62000, locks = 900, at = (0..<locks).map { Fur.on($0, locks) }
     let lead = at.map { _ in (lean: r.wild(1.1), long: 0.75 + r.roll() * 0.5, tone: r.roll(), bend: r.wild(1.2), turn: r.roll() * 6.28) }
@@ -260,15 +260,15 @@ private func growBody() -> SCNGeometry {
         let wide = 0.0046 * (0.75 + r.roll() * 0.5), white = lerp(CREAM, WHITE, r.roll())
         coat.strand(h.pts, h.lit, wide: wide, color: lerp(white, TAUPE, 0.50 * smooth(-0.84, -0.40, p.y) * r.roll()), ao: mix(0.86, 1, smooth(-0.45, -0.75, p.y)), loose: 0.3)
     }
-    for s: Float in [-1, 1] { let f = leg(s); for i in 0..<3200 {
+    let paws = [Float(-1), 1].map { s in var coat = Coat(); let f = leg(s); for i in 0..<3200 {
         let p = f.reach(inLeg(s), unit(Fur.on(i, 3200) + r.wild(0.05))), n = f.grad(p)
         if n.y < -0.6 || n.z < -0.3 { continue }
         let foot = smooth(-0.84, -1.06, p.y), d = unit(n + V3(0, mix(-1.1, -0.4, foot), foot * 1.1) + r.wild(0.5))
         var h = fall(p, d, mix(0.13, 0.06, foot) * (0.7 + r.roll() * 0.6), steps: 3, drop: 0.12)
         for k in h.pts.indices { h.pts[k].y = max(h.pts[k].y, -1.125) }
         coat.strand(h.pts, [n], wide: 0.0055, color: lerp(CREAM, WHITE, 0.4 + r.roll() * 0.6), loose: 0.08)
-    } }
-    return coat.mesh()
+    }; return coat.mesh() }   // 两只前脚单独长，打字要用
+    return (coat.mesh(), paws)
 }
 
 // MARK: - 皮：毛底下垫着的，免得缝里透光
@@ -345,15 +345,17 @@ final class Rabbit: Doll, @unchecked Sendable {
 
     let scene = SCNScene(), camera = SCNNode()
     private let trunk = SCNNode(), face = SCNNode(), fur = furry(), iris = glass(0.18)
-    private var lids: [SCNNode] = [], close = [lid, lid]
+    private let desk = Desk(V3(HEAD.x, -1.05, 1.42), wide: 1.62, tilt: 0.18)
+    private var paws: [SCNNode] = [], lids: [SCNNode] = [], close = [lid, lid]
     private var eyes = SIMD2<Double>.zero, turn = SIMD2<Double>.zero, lag = 0.0, was = (roll: 0.0, t: 0.0)
 
     init() {
         let skin = leather()
         @discardableResult func put(_ g: SCNGeometry, _ m: SCNMaterial, _ to: SCNNode) -> SCNNode { g.materials = [m]; let n = SCNNode(geometry: g); to.addChildNode(n); return n }
-        put(growBody(), fur, trunk); put(hide(body, BODY) { lerp(CREAM, UMBER, tan($0)) }, skin, trunk)
+        let grown = growBody(); put(grown.trunk, fur, trunk); put(hide(body, BODY) { lerp(CREAM, UMBER, tan($0)) }, skin, trunk)
         put(hide(chest, CHEST) { _ in CREAM }, skin, trunk)
-        for s: Float in [-1, 1] { put(hide(leg(s), inLeg(s)) { _ in CREAM }, skin, trunk) }
+        for (i, s) in [Float(-1), 1].enumerated() { let o = SCNNode(); put(grown.paws[i], fur, o); put(hide(leg(s), inLeg(s)) { _ in CREAM }, skin, o); paws.append(o); scene.rootNode.addChildNode(o) }
+        desk.wear(0xcdb9a6, 0xfff8ee, 0xecc0b8); scene.rootNode.addChildNode(desk.group)
         put(growHead(), fur, face)
         put(hide(head, .zero) { q in q.z > 0.05 && abs(q.x) < mask(q.y) + 0.01 ? lerp(WHITE, PINK, snout(q) * 0.85) : eyeward(q) < 0.20 ? GREY : q.y > 0.30 && q.z > 0 ? TAUPE : lerp(lerp(DEEP, TAUPE, 0.4), CREAM, smooth(-0.35, -0.55, q.y)) }, skin, face)
         for e in ears { put(sheet(12, 24) { u, v in let s = u * 2 - 1, a = ear(e, 1 - v, s); return (a.p, unit(a.front - a.side * (s * 0.8)), INNER * (0.45 + 0.4 * abs(s))) }, skin, face) }
@@ -388,6 +390,12 @@ final class Rabbit: Doll, @unchecked Sendable {
         trunk.scale = SCNVector3(1 + breath * 0.006, 1 + breath * 0.010, 1 + breath * 0.006)
         face.position = SCNVector3(Double(HEAD.x) + turn.x * 0.06, Double(HEAD.y) + breath * 0.010 + turn.y * 0.03, Double(HEAD.z))
         face.eulerAngles = SCNVector3(-turn.y * (turn.y > 0 ? 0.32 : 0.16) - 0.14, turn.x * 0.52 + 0.10, roll - 0.11 - turn.x * 0.05)
+        // 打字：两只前脚搭到键盘上，轮着敲
+        desk.set(t); face.position.y -= CGFloat(desk.nod(t) * 0.022)
+        for i in 0..<2 {
+            let p = desk.paw(i, t), k = Float(desk.out), x = HEAD.x + (i == 1 ? 0.25 : -0.25)
+            paws[i].simdPosition = V3(clamp((p.x - x) * 0.75, -0.26, 0.26), p.y + 0.03 + 1.05, (p.z - 1.42) * 0.55 + 0.52) * k
+        }
         for i in 0..<2 {
             close[i] += ((wink[i] || blink ? 0.95 : Self.lid - eyes.y * 0.22) - close[i]) * min(1, dt * 26)
             lids[i].eulerAngles.x = close[i]

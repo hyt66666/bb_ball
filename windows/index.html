@@ -2,6 +2,10 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'">
 <title>BB Ball</title>
-<style>html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none } canvas { display: block }</style>
+<style>html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none } canvas { display: block }
+/* 打出来的字：从头顶蹦出来，飘上去，淡掉 */
+.pop { position: absolute; translate: -50% -50%; font: 600 15px/20px "Segoe UI", system-ui, sans-serif; min-width: 20px; box-sizing: border-box; padding: 0 5px; text-align: center; white-space: nowrap; color: var(--ink); background: #fffdf9; border-radius: 7px; box-shadow: 0 1px 0 #0002, 0 2px 5px #0004; animation: pop 1.05s both }
+@keyframes pop { 0% { transform: translateY(12px) scale(.3); opacity: 0 } 14% { transform: translateY(-3px) scale(1.18); opacity: 1 } 26% { transform: translateY(-5px) scale(1) } 65% { opacity: 1 } 100% { transform: translateY(var(--rise)) scale(.92); opacity: 0 } }
+@media (prefers-reduced-motion: reduce) { @keyframes pop { 0%, 70% { opacity: 1 } 100% { opacity: 0 } } }</style>
 <canvas></canvas>
 <script type="module" src="puff.js"></script>

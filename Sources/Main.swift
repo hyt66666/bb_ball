@@ -5,8 +5,8 @@ import SwiftUI
 enum Main {
     @MainActor static func main() {
         let args = Array(CommandLine.arguments.dropFirst())
-        if args.count == 2, ["--icon", "--faces"].contains(args[0]) {   // 打包时画图标、说明图，画完就走
-            do { try args[0] == "--icon" ? drawIcon(to: args[1]) : drawFaces(to: args[1]); exit(0) } catch { print(error); exit(1) }
+        if args.count == 2, ["--icon", "--faces", "--typing"].contains(args[0]) {   // 打包时画图标、说明图，画完就走
+            do { try args[0] == "--icon" ? drawIcon(to: args[1]) : args[0] == "--faces" ? drawFaces(to: args[1]) : drawTyping(to: args[1]); exit(0) } catch { print(error); exit(1) }
         }
         BallApp.main()
     }
@@ -28,6 +28,7 @@ struct BallApp: App {
         MenuBarExtra("BB Ball", systemImage: "pawprint.fill") {
             Toggle("放在桌面上", isOn: Binding(get: { pet.on }, set: { pet.on = $0 }))
             SkinPicker(pet: pet)
+            TypeSwitch(pet: pet)
             Divider()
             Button("退出") { NSApp.terminate(nil) }
         }

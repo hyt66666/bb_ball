@@ -51,7 +51,7 @@ func paint(_ c: String) -> String { "\n_output.color = float4(mix(\(c) * 12.92, 
 func source<T>(_ a: [T], _ s: SCNGeometrySource.Semantic, _ n: Int) -> SCNGeometrySource { a.withUnsafeBytes { SCNGeometrySource(data: Data($0), semantic: s, vectorCount: a.count, usesFloatComponents: true, componentsPerVector: n, bytesPerComponent: 4, dataOffset: 0, dataStride: MemoryLayout<T>.stride) } }
 
 enum Fur {
-    static let count = 30_000, seg = 3
+    static let seg = 3
     static let eye: [V3] = [dir(-18, -3), dir(18, -3)], cheek: [V3] = [dir(-34, -15), dir(34, -15)], mouth = dir(0, -11)
     /// 经度、纬度（度）朝哪。正前方是 +z。
     static func dir(_ yaw: Float, _ pitch: Float) -> V3 { let a = yaw * .pi / 180, b = pitch * .pi / 180; return V3(sin(a) * cos(b), sin(b), cos(a) * cos(b)) }
@@ -76,11 +76,12 @@ enum Fur {
         }
     }
 
-    /// 身上的毛。
-    static func grow() -> SCNGeometry {
+    /// 身上的毛；爪子是同一套，毛少一点、粗一点，没有眼睛嘴巴。
+    static func grow(_ count: Int = 30_000, paw: Bool = false) -> SCNGeometry {
         var r = Dice(), coat = Coat()
         // 先定一批簇，毛尖往自己那簇的方向靠，毛才会一绺一绺的
-        let tufts = 1500, tuft = (0..<tufts).map { i in (at: on(i, tufts), lean: V3(r.roll() - 0.5, r.roll() - 0.5, r.roll() - 0.5) * 0.26, long: 0.90 + r.roll() * 0.20) }
+        let tufts = count / 20, thick = (30_000 / Float(count)).squareRoot(), cuts: [(V3, Float, Float, Float, Float)] = paw ? [] : [(eye[0], 0.135, 0.235, 0.14, 0.55), (eye[1], 0.135, 0.235, 0.14, 0.55), (mouth, 0.085, 0.17, 0.18, 0.30), (dir(0, 3), 0.12, 0.42, 0.50, 0)]
+        let tuft = (0..<tufts).map { i in (at: on(i, tufts), lean: V3(r.roll() - 0.5, r.roll() - 0.5, r.roll() - 0.5) * 0.26, long: 0.90 + r.roll() * 0.20) }
         for i in 0..<count {
             let n = normalize(on(i, count) + V3(r.roll() - 0.5, r.roll() - 0.5, r.roll() - 0.5) * 0.03)
             var best = 0, near: Float = -2
@@ -89,14 +90,14 @@ enum Fur {
             // 毛朝四面八方炸开，只略微往下坠：边缘一圈都是毛尖，正面看到的是毛尖戳过来，才是个球
             let t = tuft[best], fluff = r.roll(), down = normalize(V3(0, -1, 0) + n * n.y + V3(1e-4, 0, 0))
             var trim: Float = 1, part = V3.zero
-            for (e, a, b, short, comb) in [(eye[0], 0.135, 0.235, 0.14, 0.55), (eye[1], 0.135, 0.235, 0.14, 0.55), (mouth, 0.085, 0.17, 0.18, 0.30), (dir(0, 3), 0.12, 0.42, 0.50, 0)] as [(V3, Float, Float, Float, Float)] {   // 眼睛和嘴的位置剪短，边上的毛留着，会盖过来一点；眉心也修短，不然内眼角被切斜，看着凶
+            for (e, a, b, short, comb) in cuts {   // 眼睛和嘴的位置剪短，边上的毛留着，会盖过来一点；眉心也修短，不然内眼角被切斜，看着凶
                 let d = acos(min(1, dot(n, e))); trim = min(trim, simd_smoothstep(a, b, d) * (1 - short) + short); part += normalize(n - e + V3(1e-4, 0, 0)) * simd_smoothstep(b, a, d) * comb
             }
             let len = 0.240 * t.long * (0.78 + 0.34 * r.roll()) * (fluff > 0.94 ? 1.18 : 1) * trim   // 零星几根翘出来的，边缘才不死板
             let wild = V3(r.roll() - 0.5, r.roll() - 0.5, r.roll() - 0.5) * (0.20 + fluff * 0.18)
             let root = n * 0.985, free = root + normalize(n + down * 0.32 + cross(n, V3(0, 1, 0)) * 0.10 + t.lean + wild + part) * len
             let tip = free + (normalize(t.at + t.lean * 0.5 + down * 0.07) * (1 + len * 0.94) - free) * (0.26 * trim * trim) - V3(0, len * 0.03, 0)
-            coat.hair(root, n, tip, wide: 0.0100 + r.roll() * 0.0060, tone: r.roll(), pink: cheek.map { simd_smoothstep(0.34, 0.08, acos(min(1, dot(n, $0)))) }.max()! - eye.map { simd_smoothstep(0.25, 0.10, acos(min(1, dot(n, $0)))) }.max()!, loose: trim)
+            coat.hair(root, n, tip, wide: (0.0100 + r.roll() * 0.0060) * thick, tone: r.roll(), pink: paw ? 0 : cheek.map { simd_smoothstep(0.34, 0.08, acos(min(1, dot(n, $0)))) }.max()! - eye.map { simd_smoothstep(0.25, 0.10, acos(min(1, dot(n, $0)))) }.max()!, loose: trim)
         }
         return coat.mesh()
     }
@@ -174,6 +175,8 @@ struct Skin {
     static func at(_ i: Int) -> Skin { all[min(max(i, 0), all.count - 1)] }
     /// 窗口多大；身子的圆心（从左下角量）和半径，鼠标到了里面才接。
     var size: CGSize { rabbit ? CGSize(width: 256, height: 216) : CGSize(width: 124, height: 112) }
+    /// 跟着打字时窗口往外多留一圈：上面给蹦出来的字，下面给小键盘。记住的位置不算这一圈。
+    func pad(_ type: Bool) -> NSEdgeInsets { !type ? NSEdgeInsets() : rabbit ? NSEdgeInsets(top: 10, left: 0, bottom: 26, right: 0) : NSEdgeInsets(top: 40, left: 12, bottom: 22, right: 4) }
     var body: (x: Double, y: Double, r: Double) { rabbit ? (118, 98, 84) : (53, 52, 44) }
 }
 func linear(_ h: Int) -> SCNVector3 { func f(_ v: Int) -> Double { let c = Double(v & 255) / 255; return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }; return SCNVector3(f(h >> 16), f(h >> 8), f(h)) }
@@ -245,19 +248,20 @@ func sculpt(rabbit: Bool) -> any Doll { rabbit ? Rabbit() : Puff(Puff.sculpt()) 
 
 final class Puff: Doll, @unchecked Sendable {
     /// 长毛、捏形状都在后台做。
-    struct Parts { let fur, arc: SCNGeometry }
+    struct Parts { let fur, paw, arc: SCNGeometry }
     static func sculpt() -> Parts {
         let arc: SDF = { p in
             let r: Float = 0.125, a = atan2(p.y, p.x), e: Float = 0.30
             let q = a > e && a < .pi - e ? V3(cos(a) * r, sin(a) * r, 0) : V3((p.x > 0 ? 1 : -1) * cos(e) * r, sin(e) * r, 0)
             return length(p - q) - 0.036
         }
-        return Parts(fur: Fur.grow(), arc: mesh(arc, [-0.19, -0.03, -0.06], [0.19, 0.19, 0.06], 0.009))
+        return Parts(fur: Fur.grow(), paw: Fur.grow(2400, paw: true), arc: mesh(arc, [-0.19, -0.03, -0.06], [0.19, 0.19, 0.06], 0.009))
     }
 
     let scene = SCNScene(), camera = SCNNode()
     private let fluff = SCNNode(), face = SCNNode(), shade = shadow()
-    private var open: [SCNNode] = [], smile: [SCNNode] = []
+    private var open: [SCNNode] = [], smile: [SCNNode] = [], paws: [SCNNode] = []
+    private let desk = Desk(V3(0.02, -1.02, 1.55), wide: 2.05, tilt: 0.42)
     private let hair = Fur.material(), iris = glass(), core = Fur.hide()
     private var worn = -1, lag = V3.zero, eyes = SIMD2<Double>.zero, turn = SIMD2<Double>.zero, was = (roll: 0.0, t: 0.0)
 
@@ -281,6 +285,8 @@ final class Puff: Doll, @unchecked Sendable {
         // 小嘴：两道小弧拼成 ω
         for s: Float in [-1, 1] { let m = put(p.arc, face, ink); stick(m, Fur.dir(s * 3.1, -10.5), 1.085); m.simdScale = V3(0.48, -0.48, 0.62) }
         scene.rootNode.addChildNode(fluff)
+        for _ in 0..<2 { let o = SCNNode(), b = SCNSphere(radius: 0.985); b.segmentCount = 32; _ = put(p.paw, o, hair); _ = put(b, o, core); o.isHidden = true; paws.append(o); scene.rootNode.addChildNode(o) }
+        scene.rootNode.addChildNode(desk.group)
         scene.background.contents = NSColor.clear
         let v = SCNCamera(); camera.camera = v; v.fieldOfView = 30; camera.position = SCNVector3(0.20, 1.58, 6.87); camera.look(at: SCNVector3(0.20, 0.18, 0)); scene.rootNode.addChildNode(camera)
     }
@@ -289,6 +295,7 @@ final class Puff: Doll, @unchecked Sendable {
         guard i != worn else { return }
         worn = i; let k = Skin.all[i]
         for (n, c) in [("top", k.top), ("low", k.low), ("dark", k.dark), ("tip", k.tip), ("blush", k.blush)] { hair.setValue(linear(c), forKey: n); core.setValue(linear(c), forKey: n) }
+        desk.wear(k.low, 0xfffaf2, k.blush)
     }
 
     func set(_ t: Double, look: SIMD2<Double>, wink: [Bool], still: Bool) {
@@ -313,6 +320,12 @@ final class Puff: Doll, @unchecked Sendable {
             let c = Fur.dir(yaw, -5.5 + up); smile[i].simdPosition = c * 1.085; smile[i].simdOrientation = simd_quatf(from: V3(0, 0, 1), to: c)
             smile[i].isHidden = !line[i]; smile[i].simdScale = V3(1, p.shut && !wink[i] ? -0.5 : 1, 1)
         }
+        // 打字：两只爪子从身子底下伸出来，轮着敲
+        desk.set(t); fluff.position.y -= CGFloat(desk.nod(t) * 0.035)
+        for (i, o) in paws.enumerated() {
+            let k = Float(desk.out), a = V3(i == 1 ? 0.42 : -0.42, -0.75, 0.55); o.isHidden = k <= 0.02
+            o.simdPosition = a + (desk.paw(i, t) + V3(0, 0.14, -0.02) - a) * k; o.simdScale = V3(0.205, 0.180, 0.225) * (0.4 + 0.6 * k)
+        }
         shade.position.x = 0.10 - p.roll * 1.1; shade.scale = SCNVector3(q, q, 1)
     }
 }
@@ -324,7 +337,7 @@ private final class PuffStage: MTKView { override func hitTest(_ p: NSPoint) -> 
 
 /// 画布是自己的，不用 SCNView：它一定会把颜色再转一遍，毛边就发白。
 struct PuffView: NSViewRepresentable {
-    struct Now { var skin = 0, still = false }
+    struct Now { var skin = 0, still = false, type = false }
     var now: Now
 
     func makeCoordinator() -> Driver { Driver() }
@@ -367,12 +380,22 @@ struct PuffView: NSViewRepresentable {
                 let t = Date().timeIntervalSinceReferenceDate
                 d.wear(min(max(now.skin, 0), Skin.all.count - 1))
                 d.set(t, look: now.still ? .zero : Gaze.at.withLock { $0 }, wink: Wink.now(t), still: now.still)
+                widen(d.camera, now.type, Skin.at(now.skin))
                 pen.scene = d.scene; pen.pointOfView = d.camera
                 pen.render(atTime: CACurrentMediaTime(), viewport: CGRect(origin: .zero, size: v.drawableSize), commandBuffer: job, passDescriptor: pass)
             } else { job.makeRenderCommandEncoder(descriptor: pass)?.endEncoding() }   // 还没长好，擦干净
             job.present(to); job.commit()
         }
     }
+}
+
+/// 窗口多留一圈时，镜头也往外多看一圈，它自己的大小和位置不变。
+@MainActor func widen(_ camera: SCNNode, _ type: Bool, _ s: Skin) {
+    guard let c = camera.camera else { return }
+    let m = s.pad(type), w = s.size.width, h = s.size.height, W = w + m.left + m.right, H = h + m.top + m.bottom, f = 1 / tan(c.fieldOfView * .pi / 360)
+    var p = c.projectionTransform
+    p.m11 = f * h / w * (w / W); p.m22 = f * (h / H); p.m31 = ((w + 2 * m.left) / W - 1) * p.m34; p.m32 = ((h + 2 * m.bottom) / H - 1) * p.m34
+    c.projectionTransform = p
 }
 
 /// 画一张静止的：做图标、做说明图用。
@@ -414,6 +437,25 @@ struct PuffView: NSViewRepresentable {
                 rgb(bg).setFill(); q.fill()
                 snap(Skin.all[r].rabbit ? rabbit : ball, r, look: x.0, wink: x.1, size: CGSize(width: w, height: h)).draw(in: q)
             }
+        }
+    }
+}
+
+/// 说明图：打字的时候什么样，一个样子一格。
+@MainActor func drawTyping(to path: String) throws {
+    let w = 420, h = 420, word = ["t", "a", "p", "s"], ball = sculpt(rabbit: false), rabbit = sculpt(rabbit: true)
+    try save(path, w * Skin.all.count, h) {
+        for (i, bg) in [0xe3e8ee, 0xe9e4db, 0x2a2c34, 0xcfd8d3].enumerated() {
+            let s = Skin.all[i], m = s.pad(true), W = s.size.width + m.left + m.right, H = s.size.height + m.top + m.bottom, k = min(Double(w) / W, Double(h) / H) * 0.94, d = s.rabbit ? rabbit : ball
+            let q = NSRect(x: Double(i * w) + (Double(w) - W * k) / 2, y: (Double(h) - H * k) / 2, width: W * k, height: H * k)
+            rgb(bg).setFill(); NSRect(x: i * w, y: 0, width: w, height: h).fill()
+            Taps.log.withLock { $0 = .init() }
+            let pops = word.enumerated().map { n, c in let t = 0.96 - Double(3 - n) * 0.19; Taps.tap(c, t); return Pop(id: n, key: c, text: c, skin: s, born: t - 0.10) }
+            Taps.log.withLock { $0.last = 0 }   // 键盘早就摆好了
+            widen(d.camera, true, s)
+            snap(d, i, size: q.size).draw(in: q)
+            let r = ImageRenderer(content: ZStack { ForEach(pops) { PopView(pop: $0, now: 1, still: false).position(x: m.left + $0.x, y: m.top + $0.y) } }.frame(width: W, height: H)); r.scale = k * 2
+            r.nsImage?.draw(in: q)
         }
     }
 }

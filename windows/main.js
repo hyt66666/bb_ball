@@ -7,14 +7,16 @@ const fs = require('fs'), path = require('path')
 const names = ['雾蓝', '奶白', '樱粉', '长毛兔']                   // 和 puff.js 里的 skins 对着
 // 窗口多大，身子的圆心（从左上角量）和半径；兔子比毛球大一圈
 const BALL = {w: 124, h: 112, x: 53, y: 60, r: 44}, RABBIT = {w: 256, h: 216, x: 118, y: 118, r: 84}, shape = (skin = saved.skin) => skin === 3 ? RABBIT : BALL
+// 跟着打字时窗口往外多留一圈：上面给蹦出来的字，下面给小键盘。记住的位置不算这一圈
+const NONE = {l: 0, t: 0, r: 0, b: 0}, pad = () => !saved.type ? NONE : saved.skin === 3 ? {l: 0, t: 10, r: 0, b: 26} : {l: 12, t: 40, r: 4, b: 22}
 const file = path.join(app.getPath('userData'), 'settings.json')
-let saved = {on: true, skin: 0}, win, tray, grab, solid = false, last = '', at = {x: 0, y: 0}
+let saved = {on: true, skin: 0, type: false}, win, tray, grab, solid = false, last = '', at = {x: 0, y: 0}
 const winked = [0, 0]
 
 function load() {
   try {
     const s = JSON.parse(fs.readFileSync(file, 'utf8'))
-    saved = {on: s.on !== false, skin: names[s.skin] ? s.skin : 0, ...(Number.isFinite(s.x) && Number.isFinite(s.y) ? {x: s.x, y: s.y} : {})}
+    saved = {on: s.on !== false, skin: names[s.skin] ? s.skin : 0, type: s.type === true, ...(Number.isFinite(s.x) && Number.isFinite(s.y) ? {x: s.x, y: s.y} : {})}
   } catch {}   // 第一次开，或者文件坏了，就用默认的
 }
 function save(s) {
@@ -30,7 +32,8 @@ function home() {
   return {x: a.x + a.width - w - 56, y: a.y + a.height - h - 34}
 }
 // 每次都连大小一起给：缩放不是 100% 的屏幕上只改位置，窗口会越拖越大
-function move(p) { at = {x: Math.round(p.x), y: Math.round(p.y)}; win.setBounds({...at, width: shape().w, height: shape().h}) }
+function outer(p) { const m = pad(), b = shape(); return {x: p.x - m.l, y: p.y - m.t, width: b.w + m.l + m.r, height: b.h + m.t + m.b} }
+function move(p) { at = {x: Math.round(p.x), y: Math.round(p.y)}; win.setBounds(outer(at)) }
 
 /// 鼠标键有没有按下，点在哪个窗口上都算。Windows 上直接问系统，不装钩子。
 const pressed = process.platform !== 'win32' ? () => [false, false] : (() => {
@@ -40,6 +43,7 @@ const pressed = process.platform !== 'win32' ? () => [false, false] : (() => {
   return () => { const [l, r] = [key(1) !== 0, key(2) !== 0]; return metric(23) ? [r, l] : [l, r] }
 })()
 let held = [false, false]
+let keys
 
 function tick() {
   if (!saved.on) return
@@ -52,11 +56,12 @@ function tick() {
   const down = pressed()
   down.forEach((d, i) => { if (d && !held[i]) winked[i] = t })
   held = down
+  if (saved.type && keys) for (const k of keys.poll()) win.webContents.send('key', k)
   tell({look: [x / (far + 150), y / (far + 150)], wink: winked.map(w => t - w < 240)})
 }
 
 function tell(s) {
-  const all = {on: saved.on, skin: saved.skin, look: [0, 0], wink: [false, false], ...s}, text = JSON.stringify(all)
+  const all = {on: saved.on, skin: saved.skin, pad: pad(), look: [0, 0], wink: [false, false], ...s}, text = JSON.stringify(all)
   if (text !== last) { last = text; win.webContents.send('state', all) }
 }
 
@@ -74,10 +79,18 @@ function wear(skin) {
   tell({}); menus()
 }
 
+/// 跟着打字：开着才去问按了什么键。
+function follow(type) {
+  save({type})
+  if (type && process.platform === 'win32') keys ??= require('./keys.js')()
+  keys?.rest(); move(at); tell({}); menus()
+}
+
 const colors = () => ({label: '换样子', submenu: names.map((label, skin) => ({label, type: 'radio', checked: saved.skin === skin, click: () => wear(skin)}))})
+const typing = () => ({label: '跟着打字', type: 'checkbox', checked: saved.type, click: () => follow(!saved.type)})
 function menus() {
   tray.setContextMenu(Menu.buildFromTemplate([
-    {label: '放在桌面上', type: 'checkbox', checked: saved.on, click: () => show(!saved.on)}, colors(), {type: 'separator'}, {label: '退出', click: () => app.quit()},
+    {label: '放在桌面上', type: 'checkbox', checked: saved.on, click: () => show(!saved.on)}, colors(), typing(), {type: 'separator'}, {label: '退出', click: () => app.quit()},
   ]))
 }
 
@@ -89,7 +102,7 @@ else {
     app.dock?.hide()
     load()
     win = new BrowserWindow({
-      ...home(), width: shape().w, height: shape().h, show: false, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: false, maximizable: false, fullscreenable: false,
+      ...outer(home()), show: false, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: false, maximizable: false, fullscreenable: false,
       skipTaskbar: true, alwaysOnTop: true, focusable: false, title: 'BB Ball',
       webPreferences: {preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false},
     })
@@ -102,8 +115,8 @@ else {
     menus()
     ipcMain.on('grab', () => { const m = screen.getCursorScreenPoint(); grab = {x: m.x - at.x, y: m.y - at.y} })
     ipcMain.on('drop', () => { if (grab) { grab = undefined; save(at) } })
-    ipcMain.on('menu', () => Menu.buildFromTemplate([colors(), {label: '收起来', click: () => show(false)}, {type: 'separator'}, {label: '退出', click: () => app.quit()}]).popup({window: win}))
-    win.webContents.on('did-finish-load', () => { last = ''; show(saved.on); clearInterval(app.tick); app.tick = setInterval(tick, 33) })
+    ipcMain.on('menu', () => Menu.buildFromTemplate([colors(), typing(), {label: '收起来', click: () => show(false)}, {type: 'separator'}, {label: '退出', click: () => app.quit()}]).popup({window: win}))
+    win.webContents.on('did-finish-load', () => { last = ''; show(saved.on); follow(saved.type); clearInterval(app.tick); app.tick = setInterval(tick, 33) })
     win.loadFile('index.html')
     for (const k of ['display-removed', 'display-metrics-changed']) screen.on(k, () => { if (!grab) move(home()) })
   })

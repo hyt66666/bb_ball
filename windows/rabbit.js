@@ -1,6 +1,7 @@
 // 长毛兔（安哥拉那种）：有头有身子，长毛一根根按重力垂下来，贴着脸滑过去，成绺。和 Mac 版 Sources/Rabbit.swift 是同一套，要一起改。
 
 import * as THREE from './node_modules/three/build/three.module.js'
+import {Desk} from './desk.js'
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), mix = (a, b, t) => a + (b - a) * t
@@ -253,14 +254,14 @@ function growBody() {
     for (const q of h.pts) q[1] = Math.max(q[1], -1.12)
     coat.strand(h.pts, h.lit, {wide: 0.0046 * (0.75 + r() * 0.5), color: lerp(lerp(CREAM, WHITE, r()), TAUPE, 0.50 * smooth(-0.84, -0.40, p[1]) * r()), ao: mix(0.86, 1, smooth(-0.45, -0.75, p[1])), loose: 0.3})
   }
-  for (const s of [-1, 1]) for (let i = 0; i < 3200; i++) {
+  const paws = [-1, 1].map(s => { const coat = new Coat(); for (let i = 0; i < 3200; i++) {
     const f = leg(s), p = reach(f, inLeg(s), norm(add(on(i, 3200), wild(0.05)))), n = grad(f, p)
     if (n[1] < -0.6 || n[2] < -0.3) continue
     const foot = smooth(-0.84, -1.06, p[1]), h = fall(p, norm(add(add(n, [0, mix(-1.1, -0.4, foot), foot * 1.1]), wild(0.5))), mix(0.13, 0.06, foot) * (0.7 + r() * 0.6), {steps: 3, drop: 0.12})
     for (const q of h.pts) q[1] = Math.max(q[1], -1.125)
     coat.strand(h.pts, [n], {wide: 0.0055, color: lerp(CREAM, WHITE, 0.4 + r() * 0.6), loose: 0.08})
-  }
-  return coat.mesh()
+  } return coat.mesh() })   // 两只前脚单独长，打字要用
+  return {trunk: coat.mesh(), paws}
 }
 
 /// 皮：毛底下垫着的，免得缝里透光。
@@ -328,9 +329,10 @@ export class Rabbit {
     })
     this.body = new THREE.Group(); this.head = new THREE.Group(); this.head.rotation.order = 'ZYX'
     const place = (g, m, to) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; to.add(o); return o }
-    place(growBody(), fur, this.body); place(hide(body, BODY, p => lerp(CREAM, UMBER, tan(p))), skin, this.body)
+    const grown = growBody(); place(grown.trunk, fur, this.body); place(hide(body, BODY, p => lerp(CREAM, UMBER, tan(p))), skin, this.body)
     place(hide(chest, CHEST, () => CREAM), skin, this.body)
-    for (const s of [-1, 1]) place(hide(leg(s), inLeg(s), () => CREAM), skin, this.body)
+    this.paws = [-1, 1].map((s, i) => { const o = new THREE.Group(); place(grown.paws[i], fur, o); place(hide(leg(s), inLeg(s), () => CREAM), skin, o); this.scene.add(o); return o })
+    this.desk = new Desk([HEAD[0], -1.05, 1.42], 1.62, 0.18); this.desk.wear(0xcdb9a6, 0xfff8ee, 0xecc0b8); this.scene.add(this.desk.group)
     place(growHead(), fur, this.head)
     place(hide(head, [0, 0, 0], q => q[2] > 0.05 && Math.abs(q[0]) < mask(q[1]) + 0.01 ? lerp(WHITE, PINK, snout(q) * 0.85) : eyeward(q) < 0.20 ? GREY : q[1] > 0.30 && q[2] > 0 ? TAUPE : lerp(lerp(DEEP, TAUPE, 0.4), CREAM, smooth(-0.35, -0.55, q[1]))), skin, this.head)
     for (const e of ears) place(earHide(e), skin, this.head)
@@ -364,6 +366,13 @@ export class Rabbit {
     this.head.position.set(HEAD[0] + this.turn[0] * 0.06, HEAD[1] + breath * 0.010 + this.turn[1] * 0.03, HEAD[2])
     this.head.rotation.set(-this.turn[1] * (this.turn[1] > 0 ? 0.32 : 0.16) - 0.14,   // 低头少低一点，不然只看得见头顶
        this.turn[0] * 0.52 + 0.10, roll - 0.11 - this.turn[0] * 0.05)
+    // 打字：两只前脚搭到键盘上，轮着敲
+    this.desk.set(t)
+    for (const i of [0, 1]) {
+      const p = this.desk.paw(i, t), k = this.desk.out, x = HEAD[0] + (i ? 0.25 : -0.25)
+      this.paws[i].position.set(clamp((p.x - x) * 0.75, -0.26, 0.26) * k, (p.y + 0.03 + 1.05) * k, ((p.z - 1.42) * 0.55 + 0.52) * k)
+    }
+    this.head.position.y -= this.desk.nod(t) * 0.022
     for (const i of [0, 1]) {
       const to = wink[i] || blink ? 0.95 : LID - this.eyes[1] * 0.22
       this.close[i] += (to - this.close[i]) * Math.min(1, dt * 26); this.lids[i].rotation.x = this.close[i]

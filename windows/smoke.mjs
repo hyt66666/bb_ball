@@ -1,4 +1,4 @@
-// 走查：把程序真的跑起来，从调试端口看它的状态。在 Windows 上还会真的动鼠标：跟随、眨眼、拖动、点透、换样子、收起来。
+// 走查：把程序真的跑起来，从调试端口看它的状态。在 Windows 上还会真的动鼠标、按键盘：跟随、眨眼、拖动、点透、换样子、收起来、跟着打字。
 // 用法：node smoke.mjs <程序> [启动参数…]；截图放在 dist/smoke/
 
 import {spawn, execFileSync} from 'node:child_process'
@@ -101,7 +101,37 @@ try {
   const h = await now(); check('收起来的，开了也不露面', !h.on && h.skin === 1, JSON.stringify(h))
   const again = start(); check('再开一次就叫出来，不会有两只', await until(async () => { const s = await now(); return s.on && s.frames > 0 && again.exitCode !== null }, 40000), JSON.stringify(await now()))
   const p = await box(); check('还在上次的地方', near(p.x, 200) && near(p.y, 200), JSON.stringify(p))
+  let press = async () => {}, heard = async () => []
+  if (win) {
+    const koffi = (await import('koffi')).default, u = koffi.load('user32.dll'), key = u.func('void __stdcall keybd_event(uint8, uint8, uint, uintptr_t)')
+    press = async (v, shift) => { if (shift) key(16, 0, 0, 0); key(v, 0, 0, 0); await sleep(60); key(v, 0, 2, 0); if (shift) key(16, 0, 2, 0); await sleep(120) }
+    heard = async f => { await app.run('window.heard = []; window.listening ??= (pet.key(k => window.heard.push(k.text)), true); 1'); await f(); await sleep(400); return app.run('window.heard') }
+    const off = await heard(async () => { await press(0x48); await press(0x49) }); check('没开「跟着打字」，按键它不听', off.length === 0, JSON.stringify(off))
+  }
   png('faces.png', await app.run('check.faces()'))
+  await quit()
+  await until(() => child.exitCode !== null, 15000)
+
+  // 跟着打字：窗口往外多留一圈，身子不挪
+  fs.writeFileSync(prefs, JSON.stringify({on: true, skin: 0, x: 200, y: 200, type: true}))
+  child = start(); app = await connect(); await until(async () => (await now()).frames > 5, 30000); await sleep(800)
+  const y = await box(); check('跟着打字，窗口多留一圈', y.w === 140 && y.h === 174 && near(y.x, 188) && near(y.y, 160), JSON.stringify(y))
+  if (win) {
+    const got = await heard(async () => { await press(0x48); await press(0x49, true); await press(0x20) }); check('按什么弹什么', got.join(' ') === 'h I ␣', JSON.stringify(got))
+    for (const v of [0x54, 0x41, 0x50]) await press(v)
+    execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=New-Object Drawing.Bitmap 500,500; [Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size); $b.Save('${path.join(out, 'typing.png')}')`])
+    // 开一个小窗口，里面一个密码框、一个普通的框
+    const koffi = (await import('koffi')).default, u = koffi.load('user32.dll'), put = u.func('int __stdcall SetCursorPos(int, int)'), mouse = u.func('void __stdcall mouse_event(uint, int, int, uint, uintptr_t)')
+    const form = spawn('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $f=New-Object Windows.Forms.Form; $f.FormBorderStyle='None'; $f.TopMost=$true; $f.StartPosition='Manual'; $f.Location='500,400'; $f.Size='300,120'; $a=New-Object Windows.Forms.TextBox; $a.UseSystemPasswordChar=$true; $a.Location='20,20'; $a.Width=200; $b=New-Object Windows.Forms.TextBox; $b.Location='20,70'; $b.Width=200; $f.Controls.AddRange(@($a,$b)); [Windows.Forms.Application]::Run($f)`], {stdio: 'ignore'})
+    await sleep(6000)
+    const into = async dy => { put(600, 400 + dy); await sleep(150); mouse(2, 0, 0, 0, 0); await sleep(50); mouse(4, 0, 0, 0, 0); await sleep(400) }
+    await into(80); const plain = await heard(() => press(0x48)); await into(30); const hidden = await heard(() => press(0x48)); form.kill()
+    check('普通的框里打字会弹', plain.join('') === 'h', JSON.stringify(plain)); check('密码框里打字不弹', hidden.length === 0, JSON.stringify(hidden))
+  }
+  for (const k of ['h', 'i']) await app.run(`check.type({key: '${k}', text: '${k}'})`)
+  await sleep(150); check('字蹦出来了', await app.run('document.querySelectorAll(".pop").length') >= 2)
+  png('typing-page.png', (await app.send('Page.captureScreenshot', {format: 'png'})).result.data)
+  await sleep(1500); check('飘完就没了', await app.run('document.querySelectorAll(".pop").length') === 0)
   await quit()
   await until(() => child.exitCode !== null, 15000)
 } catch (e) { check('走查跑完', false, String(e.stack || e)) }

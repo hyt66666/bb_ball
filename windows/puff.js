@@ -3,6 +3,7 @@
 
 import * as THREE from './node_modules/three/build/three.module.js'
 import {Rabbit} from './rabbit.js'
+import {Desk, spot, tap} from './desk.js'
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z)
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
@@ -64,12 +65,13 @@ const golden = Math.PI * (3 - Math.sqrt(5))
 const on = (i, n) => { const y = 1 - 2 * (i + 0.5) / n, q = Math.sqrt(Math.max(0, 1 - y * y)), a = i * golden; return V(Math.cos(a) * q, y, Math.sin(a) * q) }
 const apart = (a, b) => Math.acos(clamp(a.dot(b), -1, 1))
 
-function grow() {
-  const count = 30000, coat = new Coat(count), r = dice(), up = V(0, 1, 0)
+/// 身上的毛；爪子是同一套，毛少一点、粗一点，没有眼睛嘴巴。
+function grow(count = 30000, paw = false) {
+  const coat = new Coat(count), r = dice(), up = V(0, 1, 0)
   const wild = k => { const x = r() - 0.5, y = r() - 0.5, z = r() - 0.5; return V(x * k, y * k, z * k) }
   // 先定一批簇，毛尖往自己那簇的方向靠，毛才会一绺一绺的
-  const tufts = 1500, tuft = Array.from({length: tufts}, (_, i) => ({at: on(i, tufts), lean: wild(0.26), long: 0.90 + r() * 0.20}))
-  const cuts = [[eye[0], 0.135, 0.235, 0.14, 0.55], [eye[1], 0.135, 0.235, 0.14, 0.55], [mouth, 0.085, 0.17, 0.18, 0.30], [dir(0, 3), 0.12, 0.42, 0.50, 0]]
+  const tufts = count / 20, tuft = Array.from({length: tufts}, (_, i) => ({at: on(i, tufts), lean: wild(0.26), long: 0.90 + r() * 0.20}))
+  const cuts = paw ? [] : [[eye[0], 0.135, 0.235, 0.14, 0.55], [eye[1], 0.135, 0.235, 0.14, 0.55], [mouth, 0.085, 0.17, 0.18, 0.30], [dir(0, 3), 0.12, 0.42, 0.50, 0]]
   for (let i = 0; i < count; i++) {
     const n = on(i, count).add(wild(0.03)).normalize()
     let best = 0, near = -2
@@ -89,9 +91,9 @@ function grow() {
     const free = n.clone().addScaledVector(down, 0.32).addScaledVector(n.clone().cross(up), 0.10).add(t.lean).add(wild(0.20 + fluff * 0.18)).add(part).normalize().multiplyScalar(len).add(root)
     const pull = t.at.clone().addScaledVector(t.lean, 0.5).addScaledVector(down, 0.07).normalize().multiplyScalar(1 + len * 0.94).sub(free)
     const tip = free.addScaledVector(pull, 0.26 * trim * trim); tip.y -= len * 0.03
-    const wide = 0.0100 + r() * 0.0060, tone = r()
+    const wide = (0.0100 + r() * 0.0060) * Math.sqrt(30000 / count), tone = r()
     // 大于 0 是腮红，小于 0 是眼窝
-    const pink = Math.max(...cheek.map(x => 1 - smooth(0.08, 0.34, apart(n, x)))) - Math.max(...eye.map(x => 1 - smooth(0.10, 0.25, apart(n, x))))
+    const pink = paw ? 0 : Math.max(...cheek.map(x => 1 - smooth(0.08, 0.34, apart(n, x)))) - Math.max(...eye.map(x => 1 - smooth(0.10, 0.25, apart(n, x))))
     coat.hair(root, n, tip, {wide, tone, pink, loose: trim})
   }
   return coat.mesh()
@@ -171,10 +173,13 @@ export class Puff {
       this.open.push(o); this.smile.push(m); this.fluff.add(o, m)
     }
     for (const s of [-1, 1]) { const m = arc(ink); stick(m, dir(s * 3.1, -10.5), 1.085); m.scale.set(0.48, -0.48, 0.62); this.fluff.add(m) }   // 小嘴：两道小弧拼成 ω
-    this.scene.add(this.shade, this.fluff)
+    const soft = grow(2400, true), ball = new THREE.SphereGeometry(0.985, 32, 24)
+    this.paws = [0, 1].map(() => { const o = new THREE.Group(), m = new THREE.Mesh(soft, hair); m.frustumCulled = false; o.add(m, new THREE.Mesh(ball, core)); o.visible = false; return o })
+    this.desk = new Desk([0.02, -1.02, 1.55], 2.05, 0.42)
+    this.scene.add(this.shade, this.fluff, ...this.paws, this.desk.group)
   }
 
-  wear(i) { for (const k of ['top', 'low', 'dark', 'tip', 'blush']) this.look[k].value.set(skins[i][k]) }
+  wear(i) { for (const k of ['top', 'low', 'dark', 'tip', 'blush']) this.look[k].value.set(skins[i][k]); this.desk.wear(skins[i].low, 0xfffaf2, skins[i].blush) }
 
   /// t 是几秒了；look 是鼠标在哪个方向（x 右 y 上，越远越接近 1）；wink 是左右眼有没有被点；still 是不要动。
   set(t, look, wink, still = false) {
@@ -198,6 +203,12 @@ export class Puff {
       this.open[i].visible = !line[i]; stick(this.open[i], dir(a, b), 1)
       this.smile[i].visible = line[i]; stick(this.smile[i], dir(a, b - 2.5), 1.085); this.smile[i].scale.set(1, shut && !wink[i] ? -0.5 : 1, 1)
     }
+    // 打字：两只爪子从身子底下伸出来，轮着敲
+    this.desk.set(t); this.fluff.position.y -= this.desk.nod(t) * 0.035
+    this.paws.forEach((o, i) => {
+      const k = this.desk.out, p = this.desk.paw(i, t); o.visible = k > 0.02
+      o.position.set(i ? 0.42 : -0.42, -0.75, 0.55).lerp(p.add(V(0, 0.14, -0.02)), k); o.scale.set(0.205, 0.180, 0.225).multiplyScalar(0.4 + 0.6 * k)
+    })
     this.shade.position.x = 0.10 + x; this.shade.scale.set(q, q, 1)
   }
 }
@@ -248,18 +259,31 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)')
 const made = {}
 /// 毛球和兔子各长一次毛，用到才长。
 const puffFor = skin => { const k = !!skins[skin].rabbit, p = made[k] ??= k ? new Rabbit({iris: glass, shade: shadow}) : new Puff(); p.wear(skin); return p }
-let now = {on: true, skin: 0, look: [0, 0], wink: [false, false]}, frames = 0, size = ''
+let now = {on: true, skin: 0, look: [0, 0], wink: [false, false], pad: {l: 0, t: 0, r: 0, b: 0}}, frames = 0, size = ''
 
 function draw() {
   if (!now.on) return
   const k = devicePixelRatio * (skins[now.skin].rabbit ? 2 : 1), s = `${innerWidth} ${innerHeight} ${k}`   // 兔子的毛太细，按两倍大小画再缩回去才软
   if (s !== size) { size = s; renderer.setPixelRatio(k); renderer.setSize(innerWidth, innerHeight) }   // 拖到缩放不一样的屏幕上，跟着变清楚
-  const puff = puffFor(now.skin)
+  const puff = puffFor(now.skin), m = now.pad, w = innerWidth - m.l - m.r, h = innerHeight - m.t - m.b
+  puff.camera.aspect = w / h; puff.camera.setViewOffset(w, h, -m.l, -m.t, innerWidth, innerHeight)   // 多留的那一圈不改变它的大小和位置
   puff.set(performance.now() / 1000, calm.matches ? [0, 0] : now.look, now.wink, calm.matches)
   renderer.render(puff.scene, puff.camera)
   frames++
 }
 window.pet?.state(s => { now = s })
+
+/// 打了一个字：键盘上敲一下，头顶蹦出来一个。左边的键从左边蹦，右边的从右边。
+let nth = 0
+function type({key, text}) {
+  tap(key, performance.now() / 1000)
+  const rabbit = skins[now.skin].rabbit, [x, y, far, rise] = rabbit ? [82, 50, 62, -34] : [53, 14, 38, -30], o = document.createElement('span'), all = document.querySelectorAll('.pop')
+  if (all.length > 14) all[0].remove()
+  o.className = 'pop'; o.textContent = text
+  o.style.cssText = `left: ${now.pad.l + x + (spot(key)[0] / 4.5 - 1) * far * 0.9 + [-8, 8, 0][nth % 3]}px; top: ${now.pad.t + y + [0, -7, 4][nth++ % 3]}px; --rise: ${rise}px; --ink: ${rabbit ? '#6c5547' : '#' + skins[now.skin].dark.toString(16).padStart(6, '0')}`
+  o.onanimationend = () => o.remove(); document.body.append(o)
+}
+window.pet?.key(type)
 let timer = setInterval(draw, 1000 / 24)
 addEventListener('pointerdown', e => { if (e.button === 0) { document.body.setPointerCapture(e.pointerId); window.pet?.grab() } })
 for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => window.pet?.drop())
@@ -267,13 +291,14 @@ addEventListener('contextmenu', e => { e.preventDefault(); window.pet?.menu() })
 
 /// 走查用：看看现在什么样、画了几帧；按说明图的摆法画一排。
 window.check = {
+  type,
   now: () => ({...now, frames, gpu: renderer.getContext().getParameter(renderer.getContext().VERSION)}),
   faces() {
     clearInterval(timer)
     const all = [[[0, 0], [false, false]], [[-0.9, 0.1], [false, false]], [[0.65, 0.65], [false, false]], [[0, 0], [true, false]], [[0, 0], [false, true]]], w = 320, h = 270
     const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = w * all.length; c.height = h * skins.length
     renderer.setPixelRatio(2); renderer.setSize(w, h); x.imageSmoothingQuality = 'high'
-    ;['#e3e8ee', '#e9e4db', '#2a2c34', '#cfd8d3'].forEach((bg, r) => { const puff = puffFor(r); puff.camera.aspect = w / h; puff.camera.updateProjectionMatrix(); all.forEach(([look, wink], i) => {
+    ;['#e3e8ee', '#e9e4db', '#2a2c34', '#cfd8d3'].forEach((bg, r) => { const puff = puffFor(r); puff.camera.aspect = w / h; puff.camera.clearViewOffset(); all.forEach(([look, wink], i) => {
       for (let k = 0; k < 60; k++) { const d = (k - 59) / 40; puff.set(1 + d, look, wink) }
       x.fillStyle = bg; x.fillRect(i * w, r * h, w, h)
       renderer.render(puff.scene, puff.camera); x.drawImage(renderer.domElement, i * w, r * h, w, h)
@@ -282,7 +307,7 @@ window.check = {
   },
   one(skin, look = [0, 0], w = 900, h = 810, wink = [false, false]) {
     clearInterval(timer); renderer.setPixelRatio(2); renderer.setSize(w, h)
-    const puff = puffFor(skin); puff.camera.aspect = w / h; puff.camera.updateProjectionMatrix()
+    const puff = puffFor(skin); puff.camera.aspect = w / h; puff.camera.clearViewOffset()
     for (let k = 0; k < 60; k++) puff.set(1 + (k - 59) / 40, look, wink)
     renderer.setClearColor(0xcfd8d3, 1); renderer.render(puff.scene, puff.camera)
     const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = w; c.height = h; x.imageSmoothingQuality = 'high'; x.drawImage(renderer.domElement, 0, 0, w, h)

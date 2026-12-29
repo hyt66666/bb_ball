@@ -9,21 +9,46 @@ final class Pet: NSObject, ObservableObject {
     @AppStorage("petOn") var on = true { didSet { objectWillChange.send(); layout() } }
     @AppStorage("petSkin") var skin = 0 { didSet { objectWillChange.send(); fit(from: oldValue) } }
 
+    @AppStorage("petType") var type = false { didSet { objectWillChange.send(); follow() } }
+    /// 头顶上正飘着的字。
+    @Published private(set) var pops: [Pop] = []
+    private var count = 0, beat = 0
+    private lazy var keys = Keys { [unowned self] in typed($0, $1) }
+
     private var body: PetPanel?
     private var grab: NSPoint?
 
     func start() {
         guard body == nil else { return }
-        let p = PetPanel(size: Skin.at(skin).size, view: PetHost(rootView: PetView().environmentObject(self)))
+        let p = PetPanel(size: outer(.zero).size, view: PetHost(rootView: PetView().environmentObject(self)))
         body = p
-        p.setFrameOrigin(home())
+        p.setFrame(outer(home()), display: false)
         layout()
+        if type { if !Keys.allowed { Keys.ask() }; keys.start() }
         // 周围那圈空白要点得透，不挡后面的窗口：鼠标到了身上才接。顺便告诉它鼠标在哪个方向
         Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in MainActor.assumeIsolated { self.reach() } }
         // 点在别的窗口上和点在自己窗口上，系统分两处通知
         let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown]
         NSEvent.addGlobalMonitorForEvents(matching: clicks) { Wink.hit(right: $0.type == .rightMouseDown) }
         NSEvent.addLocalMonitorForEvents(matching: clicks) { Wink.hit(right: $0.type == .rightMouseDown); return $0 }
+    }
+
+    /// 身子那块的左下角在 o 时，整个窗口占哪；反过来，窗口在这时身子那块的左下角在哪。
+    private func outer(_ o: NSPoint) -> NSRect { let m = Skin.at(skin).pad(type), s = Skin.at(skin).size; return NSRect(x: o.x - m.left, y: o.y - m.bottom, width: s.width + m.left + m.right, height: s.height + m.top + m.bottom) }
+    private var origin: NSPoint { let m = Skin.at(skin).pad(type), f = body?.frame ?? .zero; return NSPoint(x: f.minX + m.left, y: f.minY + m.bottom) }
+
+    /// 跟着打字：开着才听键盘。没权限就让系统问一次，点了允许它自己就接上。
+    private func follow() {
+        if let body { let m = Skin.at(skin).pad(!type); body.setFrame(outer(NSPoint(x: body.frame.minX + m.left, y: body.frame.minY + m.bottom)), display: true) }
+        pops = []
+        if type { if !Keys.allowed { Keys.ask() }; keys.start() } else { keys.stop() }
+    }
+    private func typed(_ key: String, _ text: String) {
+        guard on, type else { return }
+        let t = Date().timeIntervalSinceReferenceDate
+        Taps.tap(key, t); count += 1
+        pops = pops.suffix(13) + [Pop(id: count, key: key, text: text, skin: Skin.at(skin), born: t)]
+        DispatchQueue.main.asyncAfter(deadline: .now() + Pop.life + 0.05) { [id = count] in self.pops.removeAll { $0.id == id } }
     }
 
     private func layout() { on ? body?.orderFrontRegardless() : body?.orderOut(nil) }
@@ -41,13 +66,15 @@ final class Pet: NSObject, ObservableObject {
     private func fit(from old: Int) {
         let a = Skin.at(old), b = Skin.at(skin)
         guard let p = body, a.size != b.size else { return }
-        p.setFrame(NSRect(origin: NSPoint(x: p.frame.minX + a.body.x - b.body.x, y: p.frame.minY), size: b.size), display: true)
+        let m = a.pad(type)
+        p.setFrame(outer(NSPoint(x: p.frame.minX + m.left + a.body.x - b.body.x, y: p.frame.minY + m.bottom)), display: true)
         drop()
     }
 
     private func reach() {
+        beat += 1; if type, beat % 40 == 0 { keys.start() }   // 权限可能是刚给的
         guard let body, body.isVisible else { return }
-        let m = NSEvent.mouseLocation, b = Skin.at(skin).body, c = NSPoint(x: body.frame.minX + b.x, y: body.frame.minY + b.y)
+        let m = NSEvent.mouseLocation, b = Skin.at(skin).body, o = origin, c = NSPoint(x: o.x + b.x, y: o.y + b.y)
         Gaze.look(m.x - c.x, m.y - c.y)
         guard grab == nil else { return }
         let on = hypot(m.x - c.x, m.y - c.y) < b.r
@@ -62,7 +89,8 @@ final class Pet: NSObject, ObservableObject {
 
     func drop() {
         grab = nil
-        guard let o = body?.frame.origin else { return }
+        guard body != nil else { return }
+        let o = origin
         UserDefaults.standard.set(o.x, forKey: "petX")
         UserDefaults.standard.set(o.y, forKey: "petY")
     }
@@ -95,16 +123,33 @@ struct PetView: View {
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
-        PuffView(now: .init(skin: pet.skin, still: still)).frame(width: Skin.at(pet.skin).size.width, height: Skin.at(pet.skin).size.height)
+        let s = Skin.at(pet.skin), m = s.pad(pet.type)
+        PuffView(now: .init(skin: pet.skin, still: still, type: pet.type)).frame(width: s.size.width + m.left + m.right, height: s.size.height + m.top + m.bottom)
+            .overlay(alignment: .topLeading) {
+                if !pet.pops.isEmpty {
+                    TimelineView(.animation(minimumInterval: 1 / 30)) { c in
+                        ZStack { ForEach(pet.pops) { PopView(pop: $0, now: c.date.timeIntervalSinceReferenceDate, still: still).position(x: m.left + $0.x, y: m.top + $0.y) } }
+                    }.allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
             .contentShape(Rectangle().inset(by: 8))
             .gesture(DragGesture(minimumDistance: 4).onChanged { _ in pet.drag() }.onEnded { _ in pet.drop() })
             .contextMenu {
                 SkinPicker(pet: pet)
+                TypeSwitch(pet: pet)
                 Button("收起来") { pet.on = false }
                 Divider()
                 Button("退出") { NSApp.terminate(nil) }
             }
             .accessibilityLabel("BB Ball")
+    }
+}
+
+struct TypeSwitch: View {
+    @ObservedObject var pet: Pet
+    var body: some View {
+        Toggle("跟着打字", isOn: Binding(get: { pet.type }, set: { pet.type = $0 }))
+        if pet.type, !Keys.allowed { Button("还差一步：允许它看键盘…") { Keys.settings() } }
     }
 }
 
