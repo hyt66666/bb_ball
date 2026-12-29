@@ -25,9 +25,11 @@ function drag(box, f) {
 }
 drag($('field'), (x, y) => { s = x; v = 1 - y })
 drag($('hue'), x => { h = Math.min(x, 0.9999) })
-for (const c of [0xffffff, 0x26262b, 0xe5383b, 0xf5852a, 0xf7c325, 0x2fa84f, 0x2f6df6, 0x8b4fe0, 0xee4f86]) {
+/// 现成的几个：字的，眼睛的。
+const ready = {color: [0xffffff, 0x26262b, 0xe5383b, 0xf5852a, 0xf7c325, 0x2fa84f, 0x2f6df6, 0x8b4fe0, 0xee4f86], eye: [0xa9683f, 0xc98a2b, 0x8a9a3c, 0x4f9a5b, 0x3aa6a0, 0x3f8fe0, 0x8b5fd6, 0xd8434a, 0x8a94a3]}
+const offer = key => { $('ready').replaceChildren(); for (const c of ready[key]) {
   const b = document.createElement('button'); b.style.background = b.title = text(c); b.onclick = () => { split(c); pick() }; $('ready').append(b)
-}
+} }
 $('hex').oninput = () => { const m = /^#?([0-9a-f]{6})$/i.exec($('hex').value.trim()); if (m) { split(parseInt(m[1], 16)); pick(true) } }
 $('hex').onblur = () => draw()
-window.pet?.picked(c => { split(c); draw() })
+window.pet?.picked(({key, now}) => { offer(key); split(now); draw() })

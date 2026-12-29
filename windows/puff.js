@@ -133,18 +133,20 @@ export class Puff {
     this.camera.position.set(0.20, 1.58, 6.87); this.camera.lookAt(0.20, 0.18, 0)
     this.lag = 0; this.eyes = [0, 0]; this.turn = [0, 0]; this.was = {roll: 0, t: 0}
     const color = () => ({value: new THREE.Color()})
-    this.look = {top: color(), low: color(), dark: color(), tip: color(), blush: color(), socket: {value: new THREE.Vector2(1, 1)}, push: {value: 0}, time: {value: 0}, gaze: {value: new THREE.Vector2()}}
+    this.look = {top: color(), low: color(), dark: color(), tip: color(), blush: color(), socket: {value: new THREE.Vector2(1, 1)}, push: {value: 0}, time: {value: 0}, gaze: {value: new THREE.Vector2()}, len: {value: 1}}
 
     const hair = new THREE.ShaderMaterial({
       uniforms: this.look, side: THREE.DoubleSide,
       vertexShader: `
         attribute vec3 tangentDir; attribute vec4 ball, info;
-        uniform float push, time;
+        uniform float push, time, len;
         varying vec3 vn, vd; varying vec4 vi;
         void main() {
           float u = info.x, ph = ball.x * 3.1 + ball.y * 2.3 + ball.z * 1.7;
           vec3 air = vec3(sin(time * 1.3 + ph), 0.35 * sin(time * 1.7 + ph * 1.3), cos(time * 1.1 + ph * 0.8)) * 0.022;
-          vec3 p = position + (vec3(push, 0.0, 0.0) + air) * u * u * ball.w;
+          float grow = len > 1.0 ? 1.0 + (len - 1.0) * ball.w * ball.w : len;   // 眼睛嘴边上剪短了的，调长时不跟着长
+          vec3 root = ball.xyz * 0.985, p = root + (position - root) * grow + (vec3(push, 0.0, 0.0) + air) * u * u * ball.w * grow;
+          p.y -= max(grow - 1.0, 0.0) * u * u * 0.09;   // 长了就坠一点
           vec3 from = (inverse(modelViewMatrix) * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
           p += normalize(cross(tangentDir, normalize(from - p)) + vec3(1e-5, 0.0, 0.0)) * info.y;
           vn = normalize(mat3(modelMatrix) * ball.xyz); vd = normalize(mat3(modelMatrix) * tangentDir);
@@ -190,6 +192,9 @@ export class Puff {
 
   wear(i) { for (const k of ['top', 'low', 'dark', 'tip', 'blush']) this.look[k].value.set(skins[i][k]); this.ink.color.set(skins[i].line ?? 0x2a1b16); this.desk.wear(skins[i].low, 0xfffaf2, skins[i].blush) }
 
+  /// 毛长到原来的几倍、眼睛什么颜色。只有毛球能调，兔子就是那一只的样子。
+  groom(fur, eye) { this.look.len.value = fur; stain(this.look, eye) }
+
   /// t 是几秒了；look 是鼠标在哪个方向（x 右 y 上，越远越接近 1）；wink 是左右眼有没有被点；still 是不要动。
   set(t, look, wink, still = false) {
     // 闲着：喘气、左右滚、隔几秒眨一下
@@ -234,22 +239,24 @@ function arc(ink) {
 }
 
 /// 眼珠：深棕的玻璃珠子，上沿被毛挡着发暗，底下透一点光。
-const glass = (uniforms, brown = 1) => new THREE.ShaderMaterial({
+const glass = (uniforms, brown = 1) => { uniforms.tint = {value: new THREE.Color()}; uniforms.wide = {value: 0}; stain(uniforms, null, brown); return new THREE.ShaderMaterial({
       uniforms,
       vertexShader: 'varying vec3 vn, vp; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); vn = normalMatrix * normal; vp = p.xyz; gl_Position = projectionMatrix * p; }',
       fragmentShader: `
-        uniform vec2 gaze; varying vec3 vn, vp;
+        uniform vec2 gaze; uniform vec3 tint; uniform float wide; varying vec3 vn, vp;
         void main() {
           vec3 n = normalize(vn), v = normalize(-vp), r = reflect(-v, n);
-          float pupil = smoothstep(0.60, 0.80, dot(n, normalize(vec3(gaze * 0.75, 0.80))));   // 大瞳孔朝鼠标那边偏，另一边露出棕色
-          vec3 c = mix(vec3(0.190, 0.072, 0.034) * ${brown.toFixed(2)} * mix(1.15, 0.55, smoothstep(-0.8, 0.8, n.y)), vec3(0.007, 0.004, 0.004), pupil);
+          float pupil = smoothstep(wide, wide + 0.20, dot(n, normalize(vec3(gaze * 0.75, 0.80))));   // 大瞳孔朝鼠标那边偏，另一边露出眼睛的颜色
+          vec3 c = mix(tint * mix(1.15, 0.55, smoothstep(-0.8, 0.8, n.y)), vec3(0.007, 0.004, 0.004), pupil);
           c *= mix(1.0, 0.25, smoothstep(0.55, 0.95, length(n.xy)));
           c += vec3(1.0, 0.98, 0.95) * smoothstep(0.925, 0.955, dot(r, normalize(vec3(-0.50, 0.50, 0.70))));
           c += vec3(1.0, 0.80, 0.70) * 0.035 * smoothstep(0.86, 0.99, dot(r, normalize(vec3(0.42, -0.62, 0.66))));
           gl_FragColor = vec4(c, 1.0);
           #include <colorspace_fragment>
         }`,
-    })
+    }) }
+/// 眼睛什么颜色；null 是原来的深棕，brown 是棕得多亮。另外挑了颜色，瞳孔就收小一点，不然看不见。
+const stain = (look, eye, brown = 1) => { if (eye === null) look.tint.value.setRGB(0.190 * brown, 0.072 * brown, 0.034 * brown); else look.tint.value.set(eye).multiplyScalar(1.1); look.wide.value = eye === null ? 0.60 : 0.76 }
 const shadow = () => { const m = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 1.9), new THREE.MeshBasicMaterial({map: blob(), transparent: true, depthWrite: false})); m.rotation.x = -Math.PI / 2; m.renderOrder = -1; return m }
 
 /// 脚下的影子。
@@ -267,8 +274,8 @@ const renderer = new THREE.WebGLRenderer({canvas: document.querySelector('canvas
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
 const made = {}
 /// 毛球和兔子各长一次毛，用到才长。
-const puffFor = skin => { const k = !!skins[skin].rabbit, p = made[k] ??= k ? new Rabbit({iris: glass, shade: shadow}) : new Puff(); p.wear(skin); return p }
-let now = {on: true, skin: 0, color: null, size: 1, look: [0, 0], wink: [false, false], pad: {l: 0, t: 0, r: 0, b: 0}}, frames = 0, size = ''
+const puffFor = (skin, fur = now.fur, eye = now.eye) => { const k = !!skins[skin].rabbit, p = made[k] ??= k ? new Rabbit({iris: glass, shade: shadow}) : new Puff(); p.wear(skin); p.groom?.(fur, eye); return p }
+let now = {on: true, skin: 0, color: null, size: 1, fur: 1, eye: null, look: [0, 0], wink: [false, false], pad: {l: 0, t: 0, r: 0, b: 0}}, frames = 0, size = ''
 
 function draw() {
   if (!now.on) return
@@ -322,12 +329,12 @@ function sheet(cols, w, h, cells) {
   clearInterval(timer)
   const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = w * cols; c.height = h * Math.ceil(cells.length / cols); x.imageSmoothingQuality = 'high'
   renderer.setPixelRatio(2); renderer.setSize(w, h)
-  cells.forEach(({skin, look, wink, bg}, i) => {
-    const puff = puffFor(skin), l = i % cols * w, t = Math.floor(i / cols) * h; puff.camera.aspect = w / h; puff.camera.clearViewOffset()
+  cells.forEach(({skin, look = [0, 0], wink = [false, false], fur = 1, eye = null, bg}, i) => {
+    const puff = puffFor(skin, fur, eye), l = i % cols * w, t = Math.floor(i / cols) * h; puff.camera.aspect = w / h; puff.camera.clearViewOffset()
     for (let k = 0; k < 60; k++) puff.set(1 + (k - 59) / 40, look, wink)
     x.fillStyle = bg; x.fillRect(l, t, w, h); renderer.render(puff.scene, puff.camera); x.drawImage(renderer.domElement, l, t, w, h)
   })
-  return c.toDataURL()
+  return c
 }
 /// 走查用：看看现在什么样、画了几帧；画说明图里那几张。
 window.check = {
@@ -335,9 +342,12 @@ window.check = {
   now: () => ({...now, frames, gpu: renderer.getContext().getParameter(renderer.getContext().VERSION)}),
   faces() {
     const all = [[[0, 0], [false, false]], [[-0.9, 0.1], [false, false]], [[0.65, 0.65], [false, false]], [[0, 0], [true, false]], [[0, 0], [false, true]]]
-    return sheet(5, 320, 270, ['#e3e8ee', '#e9e4db', '#2a2c34', '#cfd8d3'].flatMap((bg, skin) => all.map(([look, wink]) => ({skin, look, wink, bg}))))
+    return sheet(5, 320, 270, ['#e3e8ee', '#e9e4db', '#2a2c34', '#cfd8d3'].flatMap((bg, skin) => all.map(([look, wink]) => ({skin, look, wink, bg})))).toDataURL()
   },
-  colors: () => sheet(6, 260, 230, skins.flatMap((s, skin) => s.rabbit ? [] : [{skin, look: [0, 0], wink: [false, false], bg: '#e6e8ea'}])),
+  colors: () => sheet(6, 260, 230, skins.flatMap((s, skin) => s.rabbit ? [] : [{skin, bg: '#e6e8ea'}])).toDataURL(),
+  pixels: (skin, fur, eye) => sheet(1, 512, 432, [{skin, fur, eye, bg: '#dde1e4'}]).getContext('2d').getImageData(0, 0, 512, 432).data,
+  furs: () => sheet(5, 330, 290, [0, 12].flatMap(skin => [0.3, 1, 1.5, 2, 2.5].map(fur => ({skin, fur, bg: '#e3e8ee'})))).toDataURL(),
+  eyes: () => sheet(6, 330, 290, [[1, 0], [5, -0.6]].flatMap(([skin, x]) => [null, 0xc98a2b, 0x4f9a5b, 0x3f8fe0, 0x8b5fd6, 0xd8434a].map(eye => ({skin, eye, look: [x, 0.1], bg: '#dde1e4'})))).toDataURL(),
   one(skin, look = [0, 0], w = 900, h = 810, wink = [false, false]) {
     clearInterval(timer); renderer.setPixelRatio(2); renderer.setSize(w, h)
     const puff = puffFor(skin); puff.camera.aspect = w / h; puff.camera.clearViewOffset()

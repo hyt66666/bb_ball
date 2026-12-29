@@ -9,17 +9,18 @@ const names = ['雾蓝', '奶白', '樱粉', '长毛兔', '银灰', '石墨', '�
 const sizes = ['小', '中', '大', '特大']   // 打字时蹦出来的字，和 puff.js 里的对着
 // 窗口多大，身子的圆心（从左上角量）和半径；兔子比毛球大一圈
 const BALL = {w: 124, h: 112, x: 53, y: 60, r: 44}, RABBIT = {w: 256, h: 216, x: 118, y: 118, r: 84}, shape = (skin = saved.skin) => skin === 3 ? RABBIT : BALL
-// 跟着打字时窗口往外多留一圈：上面给蹦出来的字，下面给小键盘。记住的位置不算这一圈
-const NONE = {l: 0, t: 0, r: 0, b: 0}, pad = () => !saved.type ? NONE : saved.skin === 3 ? {l: 0, t: 10, r: 0, b: 26} : {l: 12, t: 40, r: 4, b: 22}
+// 跟着打字时窗口往外多留一圈：上面给蹦出来的字，下面给小键盘。毛球的毛调长了，四周也多留一点，不然毛尖被窗口边切掉。记住的位置不算这一圈
+const pad = () => { const [l, t, r, b] = !saved.type ? [0, 0, 0, 0] : saved.skin === 3 ? [0, 10, 0, 26] : [12, 40, 4, 22], k = saved.fur > 1 && saved.skin !== 3 ? 16 : 0; return {l: l + k, t: t + k, r: r + k, b: b + k} }
+const FUR = [0.3, 2.5]   // 毛能调到原来的几倍
 const file = path.join(app.getPath('userData'), 'settings.json')
-let saved = {on: true, skin: 0, type: false, color: null, size: 1}, win, tray, palette, grab, solid = false, last = '', at = {x: 0, y: 0}
+let saved = {on: true, skin: 0, type: false, color: null, size: 1, fur: 1, eye: null}, win, tray, palette, comb, mixing, grab, solid = false, last = '', at = {x: 0, y: 0}
 const winked = [0, 0]
 
-const real = c => Number.isInteger(c) && c >= 0 && c <= 0xffffff
+const real = c => Number.isInteger(c) && c >= 0 && c <= 0xffffff, fits = x => Number.isFinite(x) && x >= FUR[0] && x <= FUR[1]
 function load() {
   try {
     const s = JSON.parse(fs.readFileSync(file, 'utf8'))
-    saved = {on: s.on !== false, skin: names[s.skin] ? s.skin : 0, type: s.type === true, color: real(s.color) ? s.color : null, size: sizes[s.size] ? s.size : 1, ...(Number.isFinite(s.x) && Number.isFinite(s.y) ? {x: s.x, y: s.y} : {})}
+    saved = {on: s.on !== false, skin: names[s.skin] ? s.skin : 0, type: s.type === true, color: real(s.color) ? s.color : null, size: sizes[s.size] ? s.size : 1, fur: fits(s.fur) ? s.fur : 1, eye: real(s.eye) ? s.eye : null, ...(Number.isFinite(s.x) && Number.isFinite(s.y) ? {x: s.x, y: s.y} : {})}
   } catch {}   // 第一次开，或者文件坏了，就用默认的
 }
 function save(s) {
@@ -54,7 +55,7 @@ function tick() {
   if (grab) move({x: m.x - grab.x, y: m.y - grab.y})
   const b = shape(), x = m.x - at.x - b.x, y = at.y + b.y - m.y, far = Math.hypot(x, y)
   // 周围那圈空白要点得透，不挡后面的窗口：鼠标到了身上才接
-  const on = !!grab || far < b.r
+  const on = !!grab || far < b.r * (saved.skin === 3 ? 1 : 1 + (saved.fur - 1) * 0.14)
   if (on !== solid) { solid = on; win.setIgnoreMouseEvents(!on) }
   const down = pressed()
   down.forEach((d, i) => { if (d && !held[i]) winked[i] = t })
@@ -64,7 +65,7 @@ function tick() {
 }
 
 function tell(s) {
-  const all = {on: saved.on, skin: saved.skin, type: saved.type, color: saved.color, size: saved.size, pad: pad(), look: [0, 0], wink: [false, false], ...s}, text = JSON.stringify(all)
+  const all = {on: saved.on, skin: saved.skin, type: saved.type, color: saved.color, size: saved.size, fur: saved.fur, eye: saved.eye, pad: pad(), look: [0, 0], wink: [false, false], ...s}, text = JSON.stringify(all)
   if (text !== last) { last = text; win.webContents.send('state', all) }
 }
 
@@ -79,6 +80,7 @@ function wear(skin) {
   const a = shape(), b = shape(skin)
   save({skin})
   if (a !== b) { move({x: at.x + a.x - b.x, y: at.y + a.h - b.h}); save(at) }
+  if (skin === 3) { comb?.close(); if (mixing === 'eye') palette?.close() }   // 毛长和眼睛的颜色只管毛球
   tell({}); menus()
 }
 
@@ -89,29 +91,46 @@ function follow(type) {
   keys?.rest(); move(at); tell({}); menus()
 }
 
-/// 挑字的颜色：一边拖一边生效，停下来才存。null 是跟着毛色。
+/// 字的颜色、眼睛的颜色、毛的长度：一边拖一边生效，停下来才存。颜色是 null 就用原来的。
 let later
-function paint(color) { saved.color = color; tell({}); clearTimeout(later); later = setTimeout(() => { save({}); menus() }, 200) }
-/// 调色盘开在它旁边，不挡着它。
-function mixer() {
-  if (palette) return palette.focus()
-  const w = 270, h = 268, p = outer(at), a = screen.getDisplayNearestPoint(at).workArea, left = p.x - w - 24
-  const x = Math.min(Math.max(left > a.x ? left : p.x + p.width + 12, a.x), a.x + a.width - w - 16), y = Math.min(Math.max(p.y, a.y), a.y + a.height - h - 48)
-  palette = new BrowserWindow({x, y, width: w, height: h, useContentSize: true, title: '字的颜色', alwaysOnTop: true, resizable: false, minimizable: false, maximizable: false, fullscreenable: false, icon: path.join(__dirname, 'icon.png'), webPreferences: {preload: path.join(__dirname, 'preload.js')}})
-  palette.removeMenu(); palette.on('closed', () => { palette = undefined })
-  palette.webContents.on('will-navigate', e => e.preventDefault()); palette.webContents.setWindowOpenHandler(() => ({action: 'deny'}))
-  palette.webContents.on('did-finish-load', () => palette.webContents.send('picked', saved.color ?? 0xffffff))
-  palette.loadFile('palette.html')
+function tune(key, v) { saved[key] = v; tell({}); clearTimeout(later); later = setTimeout(() => { save({}); menus() }, 200) }
+function trim(fur) { const was = saved.fur > 1; tune('fur', fur); if (was !== fur > 1) move(at) }
+/// 小窗口开在它旁边，不挡着它。
+function beside(page, title, w, h, ready) {
+  const p = outer(at), a = screen.getDisplayNearestPoint(at).workArea, left = p.x - w - 44
+  const x = Math.min(Math.max(left > a.x ? left : p.x + p.width + 30, a.x), a.x + a.width - w - 16), y = Math.min(Math.max(p.y, a.y), a.y + a.height - h - 48)
+  const b = new BrowserWindow({x, y, width: w, height: h, useContentSize: true, title, alwaysOnTop: true, resizable: false, minimizable: false, maximizable: false, fullscreenable: false, icon: path.join(__dirname, 'icon.png'), webPreferences: {preload: path.join(__dirname, 'preload.js')}})
+  b.removeMenu(); b.on('page-title-updated', e => e.preventDefault())
+  b.webContents.on('will-navigate', e => e.preventDefault()); b.webContents.setWindowOpenHandler(() => ({action: 'deny'}))
+  b.webContents.on('did-finish-load', ready); b.loadFile(page)
+  return b
 }
+/// 调色盘：key 是在挑哪个的颜色。
+const mixes = {color: '字的颜色', eye: '眼睛的颜色'}
+function mixer(key) {
+  mixing = key
+  const fill = () => palette.webContents.send('picked', {key: mixing, now: saved[mixing] ?? (mixing === 'eye' ? 0xa9683f : 0xffffff)})
+  if (palette) { palette.setTitle(mixes[key]); fill(); return palette.focus() }
+  palette = beside('palette.html', mixes[key], 270, 268, fill); palette.on('closed', () => { palette = undefined })
+}
+function combing() {
+  if (comb) return comb.focus()
+  comb = beside('comb.html', '毛的长度', 270, 92, () => comb.webContents.send('picked', {now: saved.fur, range: FUR})); comb.on('closed', () => { comb = undefined })
+}
+/// 只有毛球能调，兔子不变。
+const looks = () => saved.skin === 3 ? [] : [
+  {label: '毛的长度…', click: combing},
+  {label: '眼睛的颜色', submenu: [{label: '原来的颜色', type: 'checkbox', checked: saved.eye === null, click: () => tune('eye', null)}, {label: '调色盘…', click: () => mixer('eye')}]},
+]
 const letters = () => [
-  {label: '字的颜色', submenu: [{label: '跟着毛色', type: 'checkbox', checked: saved.color === null, click: () => paint(null)}, {label: '调色盘…', click: mixer}]},
+  {label: '字的颜色', submenu: [{label: '跟着毛色', type: 'checkbox', checked: saved.color === null, click: () => tune('color', null)}, {label: '调色盘…', click: () => mixer('color')}]},
   {label: '字的大小', submenu: sizes.map((label, size) => ({label, type: 'radio', checked: saved.size === size, click: () => { save({size}); tell({}); menus() }}))},
 ]
 const colors = () => ({label: '换样子', submenu: order.map(skin => ({label: names[skin], type: 'radio', checked: saved.skin === skin, click: () => wear(skin)}))})
 const typing = () => ({label: '跟着打字', type: 'checkbox', checked: saved.type, click: () => follow(!saved.type)})
 function menus() {
   tray.setContextMenu(Menu.buildFromTemplate([
-    {label: '放在桌面上', type: 'checkbox', checked: saved.on, click: () => show(!saved.on)}, colors(), typing(), ...letters(), {type: 'separator'}, {label: '退出', click: () => app.quit()},
+    {label: '放在桌面上', type: 'checkbox', checked: saved.on, click: () => show(!saved.on)}, colors(), ...looks(), typing(), ...letters(), {type: 'separator'}, {label: '退出', click: () => app.quit()},
   ]))
 }
 
@@ -136,8 +155,9 @@ else {
     menus()
     ipcMain.on('grab', () => { const m = screen.getCursorScreenPoint(); grab = {x: m.x - at.x, y: m.y - at.y} })
     ipcMain.on('drop', () => { if (grab) { grab = undefined; save(at) } })
-    ipcMain.on('pick', (_, c) => { if (real(c)) paint(c) }); ipcMain.on('mixer', mixer)
-    ipcMain.on('menu', () => Menu.buildFromTemplate([colors(), typing(), ...letters(), {label: '收起来', click: () => show(false)}, {type: 'separator'}, {label: '退出', click: () => app.quit()}]).popup({window: win}))
+    ipcMain.on('pick', (_, c) => { if (real(c)) tune(mixing, c) }); ipcMain.on('mixer', (_, k) => { if (Object.hasOwn(mixes, k)) mixer(k) })
+    ipcMain.on('trim', (_, x) => { if (fits(x)) trim(x) }); ipcMain.on('comb', combing)
+    ipcMain.on('menu', () => Menu.buildFromTemplate([colors(), ...looks(), typing(), ...letters(), {label: '收起来', click: () => show(false)}, {type: 'separator'}, {label: '退出', click: () => app.quit()}]).popup({window: win}))
     win.webContents.on('did-finish-load', () => { last = ''; show(saved.on); follow(saved.type); clearInterval(app.tick); app.tick = setInterval(tick, 33) })
     win.loadFile('index.html')
     for (const k of ['display-removed', 'display-metrics-changed']) screen.on(k, () => { if (!grab) move(home()) })

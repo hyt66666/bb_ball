@@ -138,7 +138,7 @@ try {
   await sleep(1500); check('飘完就没了', await app.run('document.querySelectorAll(".pop").length') === 0)
 
   // 调色盘：打开、拖一下、填色号，字的颜色当场跟着变，还记得住
-  await app.run('pet.mixer()'); const mix = await connect(15000, 'palette.html'); await sleep(500)
+  await app.run('pet.mixer("color")'); const mix = await connect(15000, 'palette.html'); await sleep(500)
   check('调色盘打开就是现在的颜色', await mix.run('document.getElementById("hex").value') === '#e5383b')
   const at = async (id, x, y) => { const r = await mix.run(`(r => [r.x, r.y, r.width, r.height])(document.getElementById('${id}').getBoundingClientRect())`); return [r[0] + r[2] * x, r[1] + r[3] * y] }
   const mouse = (type, [x, y], buttons = 1) => mix.send('Input.dispatchMouseEvent', {type, x, y, button: 'left', buttons, clickCount: 1})
@@ -150,7 +150,32 @@ try {
   png('palette.png', (await mix.send('Page.captureScreenshot', {format: 'png'})).result.data)
   await mix.run('(h => { h.value = "2fa84f"; h.dispatchEvent(new Event("input")) })(document.getElementById("hex"))'); await sleep(600)
   check('填色号也行，存下来了', (await now()).color === 0x2fa84f && JSON.parse(fs.readFileSync(prefs, 'utf8')).color === 0x2fa84f, JSON.stringify((await now()).color))
+  await app.run('pet.mixer("eye")'); await sleep(400); check('换成挑眼睛的颜色，摆的是原来的棕', await mix.run('document.getElementById("hex").value') === '#a9683f')
+  await mix.run('document.querySelectorAll("#ready button")[5].click()'); await sleep(600)
+  const e = await now(); check('点现成的，眼睛变了，字没变', e.eye === 0x3f8fe0 && e.color === 0x2fa84f && JSON.parse(fs.readFileSync(prefs, 'utf8')).eye === 0x3f8fe0, JSON.stringify([e.eye, e.color]))
   mix.close()
+
+  // 毛的长度：真的拖一下滑杆。长了窗口四周多留一圈，身子不挪；恢复原样就收回去
+  await app.run('pet.comb()'); const comb = await connect(15000, 'comb.html'); await sleep(500)
+  const bar = await comb.run('(r => [r.x, r.y, r.width, r.height])(document.getElementById("len").getBoundingClientRect())'), slide = async x => { const f = (type, k, buttons) => comb.send('Input.dispatchMouseEvent', {type, x: bar[0] + bar[2] * k, y: bar[1] + bar[3] / 2, button: 'left', buttons, clickCount: 1}); await f('mousePressed', 0.32, 1); await f('mouseMoved', (x + 0.32) / 2, 1); await f('mouseMoved', x, 1); await f('mouseReleased', x, 0); await sleep(600) }
+  await slide(0.95); const long = await now(), wide = await box(); check('拖到长，毛变长，窗口多留一圈', long.fur > 2.2 && wide.w === y.w + 32 && wide.h === y.h + 32 && near(wide.x, y.x - 16) && near(wide.y, y.y - 16), JSON.stringify([long.fur, wide]))
+  png('long.png', (await app.send('Page.captureScreenshot', {format: 'png'})).result.data)
+  png('comb.png', (await comb.send('Page.captureScreenshot', {format: 'png'})).result.data)
+  await comb.run('document.getElementById("back").click()'); await sleep(600)
+  const same = await now(), tidy = await box(); check('恢复原样', same.fur === 1 && tidy.w === y.w && near(tidy.x, y.x) && JSON.parse(fs.readFileSync(prefs, 'utf8')).fur === 1, JSON.stringify([same.fur, tidy]))
+  comb.close()
+  await app.run('pet.trim(2)'); await sleep(400); check('毛球：调长了', (await box()).w === y.w + 32)
+  const child2 = child; await quit(); await until(() => child2.exitCode !== null, 15000)
+  fs.writeFileSync(prefs, JSON.stringify({on: true, skin: 3, x: 200, y: 200, fur: 2.5, eye: 0xd8434a}))
+  child = start(); app = await connect(); await until(async () => (await now()).frames > 2, 30000); await sleep(500)
+  const bun = await box(); check('兔子不受毛长影响', bun.w === 256 && bun.h === 216 && near(bun.x, 200), JSON.stringify(bun))
+  // 一张和一张比，数差得多的像素。先空画两次：头几张是从正在动的姿势接着画的，会差一点点
+  const diff = await app.run(`(() => {
+    const shot = (fur, eye) => check.pixels(3, fur, eye), off = (a, b) => a.reduce((n, x, i) => n + (Math.abs(x - b[i]) > 8), 0)
+    shot(1, null); shot(1, null); const a = shot(1, null), b = shot(1, null), c = shot(2.5, 0xd8434a); return [off(a, b), off(b, c)]
+  })()`)
+  check('兔子的毛和眼睛没变', diff[1] <= diff[0] + 20, `同样的画两次差 ${diff[0]}，调过的差 ${diff[1]}`)
+  png('furs.png', await app.run('check.furs()')); png('eyes.png', await app.run('check.eyes()'))
   await quit()
   await until(() => child.exitCode !== null, 15000)
 } catch (e) { check('走查跑完', false, String(e.stack || e)) }

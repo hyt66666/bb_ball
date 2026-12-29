@@ -133,6 +133,7 @@ enum Fur {
             .geometry: """
             #pragma arguments
             float3 push;
+            float len;
             #pragma varyings
             float3 nrm;
             float3 dirv;
@@ -141,11 +142,13 @@ enum Fur {
             float u = _geometry.texcoords[0].x;
             float w = _geometry.texcoords[0].y;
             float3 n = _geometry.color.rgb * 2.0 - 1.0;
-            float3 p = _geometry.position.xyz;
+            float grow = len > 1.0 ? 1.0 + (len - 1.0) * _geometry.color.a * _geometry.color.a : len;   // 眼睛嘴边上剪短了的，调长时不跟着长
+            float3 root = n * 0.985, p = root + (_geometry.position.xyz - root) * grow;
+            p.y -= max(grow - 1.0, 0.0) * u * u * 0.09;   // 长了就坠一点
             float t = scn_frame.time;
             float ph = n.x * 3.1 + n.y * 2.3 + n.z * 1.7;
             float3 air = float3(sin(t * 1.3 + ph), 0.35 * sin(t * 1.7 + ph * 1.3), cos(t * 1.1 + ph * 0.8)) * 0.022;
-            p += (push + air) * u * u * _geometry.color.a;
+            p += (push + air) * u * u * _geometry.color.a * grow;
             float3 eye = (scn_node.inverseModelViewTransform * float4(0, 0, 0, 1)).xyz;
             float3 g = normalize(_geometry.normal);
             float3 side = normalize(cross(g, normalize(eye - p)) + float3(1e-5, 0, 0));
@@ -189,7 +192,13 @@ struct Skin {
     /// 窗口多大；身子的圆心（从左下角量）和半径，鼠标到了里面才接。
     var size: CGSize { rabbit ? CGSize(width: 256, height: 216) : CGSize(width: 124, height: 112) }
     /// 跟着打字时窗口往外多留一圈：上面给蹦出来的字，下面给小键盘。记住的位置不算这一圈。
-    func pad(_ type: Bool) -> NSEdgeInsets { !type ? NSEdgeInsets() : rabbit ? NSEdgeInsets(top: 10, left: 0, bottom: 26, right: 0) : NSEdgeInsets(top: 40, left: 12, bottom: 22, right: 4) }
+    /// 毛球的毛调长了，四周也多留一点，不然毛尖被窗口边切掉。
+    func pad(_ type: Bool, _ fur: Double = 1) -> NSEdgeInsets {
+        let m = !type ? NSEdgeInsets() : rabbit ? NSEdgeInsets(top: 10, left: 0, bottom: 26, right: 0) : NSEdgeInsets(top: 40, left: 12, bottom: 22, right: 4), k: CGFloat = fur > 1 && !rabbit ? 16 : 0
+        return NSEdgeInsets(top: m.top + k, left: m.left + k, bottom: m.bottom + k, right: m.right + k)
+    }
+    /// 毛能调到原来的几倍。
+    static let furs = 0.3...2.5
     var body: (x: Double, y: Double, r: Double) { rabbit ? (118, 98, 84) : (53, 52, 44) }
 }
 func linear(_ h: Int) -> SCNVector3 { func f(_ v: Int) -> Double { let c = Double(v & 255) / 255; return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }; return SCNVector3(f(h >> 16), f(h >> 8), f(h)) }
@@ -223,20 +232,27 @@ struct Pose {
 // MARK: - 毛团子
 
 /// 眼珠：深棕的玻璃珠子，跟身上同一盏灯；上沿被毛挡着发暗，底下透一点光。
-func glass(_ brown: Float = 1) -> SCNMaterial {
+func glass(_ brown: Double = 1) -> SCNMaterial {
     let m = SCNMaterial(); m.lightingModel = .constant
     m.shaderModifiers = [.fragment: """
     #pragma arguments
     float2 gaze;
+    float3 tint;
+    float wide;
     #pragma body
     float3 n = normalize(_surface.normal), v = normalize(_surface.view), r = reflect(-v, n);
-    float pupil = smoothstep(0.60, 0.80, dot(n, normalize(float3(gaze * 0.75, 0.80))));   // 大瞳孔朝鼠标那边偏，另一边露出棕色
-    float3 c = mix(float3(0.190, 0.072, 0.034) * \(brown) * mix(1.15, 0.55, smoothstep(-0.8, 0.8, n.y)), float3(0.007, 0.004, 0.004), pupil);
+    float pupil = smoothstep(wide, wide + 0.20, dot(n, normalize(float3(gaze * 0.75, 0.80))));   // 大瞳孔朝鼠标那边偏，另一边露出眼睛的颜色
+    float3 c = mix(tint * mix(1.15, 0.55, smoothstep(-0.8, 0.8, n.y)), float3(0.007, 0.004, 0.004), pupil);
     c *= mix(1.0, 0.25, smoothstep(0.55, 0.95, length(n.xy)));
     c += float3(1.0, 0.98, 0.95) * smoothstep(0.925, 0.955, dot(r, normalize(float3(-0.50, 0.50, 0.70))));
     c += float3(1.0, 0.80, 0.70) * 0.035 * smoothstep(0.86, 0.99, dot(r, normalize(float3(0.42, -0.62, 0.66))));
     """ + paint("c")]
-    return m
+    stain(m, nil, brown); return m
+}
+/// 眼睛什么颜色；nil 是原来的深棕，brown 是棕得多亮。另外挑了颜色，瞳孔就收小一点，不然看不见。
+func stain(_ m: SCNMaterial, _ eye: Int?, _ brown: Double = 1) {
+    let c = eye.map { let c = linear($0); return SCNVector3(c.x * 1.1, c.y * 1.1, c.z * 1.1) } ?? SCNVector3(0.190 * brown, 0.072 * brown, 0.034 * brown)
+    m.setValue(c, forKey: "tint"); m.setValue(Float(eye == nil ? 0.60 : 0.76), forKey: "wide")
 }
 
 /// 脚下的影子。
@@ -311,6 +327,9 @@ final class Puff: Doll, @unchecked Sendable {
         ink.diffuse.contents = rgb(k.line); desk.wear(k.low, 0xfffaf2, k.blush)
     }
 
+    /// 毛长到原来的几倍、眼睛什么颜色。只有毛球能调，兔子就是那一只的样子。
+    func groom(_ fur: Double, _ eye: Int?) { hair.setValue(Float(fur), forKey: "len"); stain(iris, eye) }
+
     func set(_ t: Double, look: SIMD2<Double>, wink: [Bool], still: Bool) {
         let p = Pose.at(still ? 1 : t)
         // 身子动，毛慢半拍：往反方向甩，再晃回来
@@ -350,7 +369,7 @@ private final class PuffStage: MTKView { override func hitTest(_ p: NSPoint) -> 
 
 /// 画布是自己的，不用 SCNView：它一定会把颜色再转一遍，毛边就发白。
 struct PuffView: NSViewRepresentable {
-    struct Now { var skin = 0, still = false, type = false }
+    struct Now { var skin = 0, still = false, type = false, fur = 1.0, eye: Int? }
     var now: Now
 
     func makeCoordinator() -> Driver { Driver() }
@@ -408,7 +427,7 @@ struct PuffView: NSViewRepresentable {
                 let t = Date().timeIntervalSinceReferenceDate
                 d.wear(min(max(now.skin, 0), Skin.all.count - 1))
                 d.set(t, look: now.still ? .zero : Gaze.at.withLock { $0 }, wink: Wink.now(t), still: now.still)
-                widen(d.camera, now.type, Skin.at(now.skin))
+                (d as? Puff)?.groom(now.fur, now.eye); widen(d.camera, now.type, Skin.at(now.skin), now.fur)
                 pen.scene = d.scene; pen.pointOfView = d.camera
                 pen.render(atTime: CACurrentMediaTime(), viewport: CGRect(origin: .zero, size: v.drawableSize), commandBuffer: job, passDescriptor: pass)
             } else { job.makeRenderCommandEncoder(descriptor: pass)?.endEncoding() }   // 还没长好，擦干净
@@ -418,19 +437,19 @@ struct PuffView: NSViewRepresentable {
 }
 
 /// 窗口多留一圈时，镜头也往外多看一圈，它自己的大小和位置不变。
-@MainActor func widen(_ camera: SCNNode, _ type: Bool, _ s: Skin) {
+@MainActor func widen(_ camera: SCNNode, _ type: Bool, _ s: Skin, _ fur: Double = 1) {
     guard let c = camera.camera else { return }
-    let m = s.pad(type), w = s.size.width, h = s.size.height, W = w + m.left + m.right, H = h + m.top + m.bottom, f = 1 / tan(c.fieldOfView * .pi / 360)
+    let m = s.pad(type, fur), w = s.size.width, h = s.size.height, W = w + m.left + m.right, H = h + m.top + m.bottom, f = 1 / tan(c.fieldOfView * .pi / 360)
     var p = c.projectionTransform
     p.m11 = f * h / w * (w / W); p.m22 = f * (h / H); p.m31 = ((w + 2 * m.left) / W - 1) * p.m34; p.m32 = ((h + 2 * m.bottom) / H - 1) * p.m34
     c.projectionTransform = p
 }
 
 /// 画一张静止的：做图标、做说明图用。
-@MainActor func snap(_ puff: any Doll, _ skin: Int, look: SIMD2<Double> = .zero, wink: [Bool] = [false, false], size: CGSize) -> NSImage {
+@MainActor func snap(_ puff: any Doll, _ skin: Int, look: SIMD2<Double> = .zero, wink: [Bool] = [false, false], fur: Double = 1, eye: Int? = nil, size: CGSize) -> NSImage {
     let ren = SCNRenderer(device: nil, options: nil)
     ren.scene = puff.scene; ren.pointOfView = puff.camera
-    puff.wear(skin)
+    puff.wear(skin); (puff as? Puff)?.groom(fur, eye)
     // 毛和眼睛都是慢慢跟过去的，先空跑一小段让它们到位
     for i in 0..<60 { let d = Double(i - 59) / 40; puff.set(1 + d, look: look, wink: wink, still: false) }
     return ren.snapshot(atTime: 1, with: CGSize(width: size.width * 2, height: size.height * 2), antialiasingMode: .multisampling4X)
@@ -475,6 +494,17 @@ struct PuffView: NSViewRepresentable {
     try save(path, w * 6, h * rows) {
         rgb(0xe6e8ea).setFill(); NSRect(x: 0, y: 0, width: w * 6, height: h * rows).fill()
         for (n, i) in all.enumerated() { snap(ball, i, size: CGSize(width: w, height: h)).draw(in: NSRect(x: n % 6 * w, y: h * (rows - 1 - n / 6), width: w, height: h)) }
+    }
+}
+
+/// 说明图：毛从短到长，再是几种眼睛颜色。
+@MainActor func drawLooks(to path: String) throws {
+    let w = 260, h = 250, ball = sculpt(rabbit: false), s = Skin.all[0], m = s.pad(false, 2), W = s.size.width + m.left + m.right, H = s.size.height + m.top + m.bottom, k = min(Double(w) / W, Double(h) / H)
+    let all: [(Int, Double, Int?)] = [(0, 0.3, nil), (0, 0.6, nil), (0, 1, nil), (0, 1.5, nil), (0, 2, nil), (0, 2.5, nil), (1, 1, 0xc98a2b), (3 + 6, 1, 0xf0c030), (3 + 1, 1, 0x3f8fe0), (3 + 2, 1, 0x4fb06a), (3 + 7, 1, 0x8b5fd6), (2, 1, 0xd8434a)]
+    widen(ball.camera, false, s, 2)
+    try save(path, w * 6, h * 2) {
+        rgb(0xe6e8ea).setFill(); NSRect(x: 0, y: 0, width: w * 6, height: h * 2).fill()
+        for (n, a) in all.enumerated() { snap(ball, a.0, fur: a.1, eye: a.2, size: CGSize(width: W * k, height: H * k)).draw(in: NSRect(x: Double(n % 6 * w) + (Double(w) - W * k) / 2, y: Double(h * (1 - n / 6)) + (Double(h) - H * k) / 2, width: W * k, height: H * k)) }
     }
 }
 

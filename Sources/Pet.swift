@@ -7,12 +7,15 @@ import SwiftUI
 final class Pet: NSObject, ObservableObject {
     static let shared = Pet()
     @AppStorage("petOn") var on = true { didSet { objectWillChange.send(); layout() } }
-    @AppStorage("petSkin") var skin = 0 { didSet { objectWillChange.send(); fit(from: oldValue) } }
+    @AppStorage("petSkin") var skin = 0 { didSet { objectWillChange.send(); fit(from: oldValue); if Skin.at(skin).rabbit { Comb.shared.close(); Palette.shared.close("眼睛的颜色") } } }
 
     @AppStorage("petType") var type = false { didSet { objectWillChange.send(); follow() } }
     /// 字的颜色，-1 是跟着毛色；大小是 Ink.sizes 里的第几个。
     @AppStorage("petColor") var color = -1 { didSet { objectWillChange.send(); sample() } }
     @AppStorage("petSize") var size = 1 { didSet { objectWillChange.send(); sample() } }
+    /// 毛长到原来的几倍；眼睛的颜色，-1 是原来的。只管毛球，兔子不变。
+    @AppStorage("petFur") var fur = 1.0 { didSet { objectWillChange.send(); if (fur > 1) != (oldValue > 1) { refit(Skin.at(skin).pad(type, oldValue)) } } }
+    @AppStorage("petEye") var eye = -1 { didSet { objectWillChange.send() } }
     /// 头顶上正飘着的字。
     @Published private(set) var pops: [Pop] = []
     private var count = 0, beat = 0, soon = false
@@ -37,12 +40,15 @@ final class Pet: NSObject, ObservableObject {
     }
 
     /// 身子那块的左下角在 o 时，整个窗口占哪；反过来，窗口在这时身子那块的左下角在哪。
-    private func outer(_ o: NSPoint) -> NSRect { let m = Skin.at(skin).pad(type), s = Skin.at(skin).size; return NSRect(x: o.x - m.left, y: o.y - m.bottom, width: s.width + m.left + m.right, height: s.height + m.top + m.bottom) }
-    private var origin: NSPoint { let m = Skin.at(skin).pad(type), f = body?.frame ?? .zero; return NSPoint(x: f.minX + m.left, y: f.minY + m.bottom) }
+    private func outer(_ o: NSPoint) -> NSRect { let m = Skin.at(skin).pad(type, fur), s = Skin.at(skin).size; return NSRect(x: o.x - m.left, y: o.y - m.bottom, width: s.width + m.left + m.right, height: s.height + m.top + m.bottom) }
+    private var origin: NSPoint { let m = Skin.at(skin).pad(type, fur), f = body?.frame ?? .zero; return NSPoint(x: f.minX + m.left, y: f.minY + m.bottom) }
+
+    /// 原来多留的是 m，现在变了：窗口跟着变，身子不挪。
+    private func refit(_ m: NSEdgeInsets) { if let body { body.setFrame(outer(NSPoint(x: body.frame.minX + m.left, y: body.frame.minY + m.bottom)), display: true) } }
 
     /// 跟着打字：开着才听键盘。没权限就让系统问一次，点了允许它自己就接上。
     private func follow() {
-        if let body { let m = Skin.at(skin).pad(!type); body.setFrame(outer(NSPoint(x: body.frame.minX + m.left, y: body.frame.minY + m.bottom)), display: true) }
+        refit(Skin.at(skin).pad(!type, fur))
         pops = []
         if type { if !Keys.allowed { Keys.ask() }; keys.start() } else { keys.stop() }
     }
@@ -63,7 +69,9 @@ final class Pet: NSObject, ObservableObject {
         soon = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { self.soon = false; self.pop("h", "A") }
     }
-    func mix() { Palette.shared.open(color < 0 ? Skin.at(skin).pop : color, beside: body?.frame ?? .zero) { [unowned self] in color = $0 } }
+    func mix() { Palette.shared.open("字的颜色", color < 0 ? Skin.at(skin).pop : color, beside: body?.frame ?? .zero) { [unowned self] in color = $0 } }
+    func mixEye() { Palette.shared.open("眼睛的颜色", eye < 0 ? 0xa9683f : eye, beside: body?.frame ?? .zero) { [unowned self] in eye = $0 } }
+    func comb() { Comb.shared.open(self, beside: body?.frame ?? .zero) }
 
     private func layout() { on ? body?.orderFrontRegardless() : body?.orderOut(nil) }
 
@@ -80,7 +88,7 @@ final class Pet: NSObject, ObservableObject {
     private func fit(from old: Int) {
         let a = Skin.at(old), b = Skin.at(skin)
         guard let p = body, a.size != b.size else { return }
-        let m = a.pad(type)
+        let m = a.pad(type, fur)
         p.setFrame(outer(NSPoint(x: p.frame.minX + m.left + a.body.x - b.body.x, y: p.frame.minY + m.bottom)), display: true)
         drop()
     }
@@ -91,7 +99,7 @@ final class Pet: NSObject, ObservableObject {
         let m = NSEvent.mouseLocation, b = Skin.at(skin).body, o = origin, c = NSPoint(x: o.x + b.x, y: o.y + b.y)
         Gaze.look(m.x - c.x, m.y - c.y)
         guard grab == nil else { return }
-        let on = hypot(m.x - c.x, m.y - c.y) < b.r
+        let on = hypot(m.x - c.x, m.y - c.y) < b.r * (Skin.at(skin).rabbit ? 1 : 1 + (fur - 1) * 0.14)
         if body.ignoresMouseEvents == on { body.ignoresMouseEvents = !on }
     }
 
@@ -137,8 +145,8 @@ struct PetView: View {
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
-        let s = Skin.at(pet.skin), m = s.pad(pet.type)
-        PuffView(now: .init(skin: pet.skin, still: still, type: pet.type)).frame(width: s.size.width + m.left + m.right, height: s.size.height + m.top + m.bottom)
+        let s = Skin.at(pet.skin), m = s.pad(pet.type, pet.fur)
+        PuffView(now: .init(skin: pet.skin, still: still, type: pet.type, fur: pet.fur, eye: pet.eye < 0 ? nil : pet.eye)).frame(width: s.size.width + m.left + m.right, height: s.size.height + m.top + m.bottom)
             .overlay(alignment: .topLeading) {
                 if !pet.pops.isEmpty {
                     TimelineView(.animation(minimumInterval: 1 / 30)) { c in
@@ -176,5 +184,12 @@ struct SkinPicker: View {
     @ObservedObject var pet: Pet
     var body: some View {
         Picker("换样子", selection: Binding(get: { pet.skin }, set: { pet.skin = $0 })) { ForEach(Skin.order, id: \.self) { Text(Skin.all[$0].name).tag($0) } }
+        if !Skin.at(pet.skin).rabbit {
+            Button("毛的长度…") { pet.comb() }
+            Menu("眼睛的颜色") {
+                Toggle("原来的颜色", isOn: Binding(get: { pet.eye < 0 }, set: { _ in pet.eye = -1 }))
+                Button("调色盘…") { pet.mixEye() }
+            }
+        }
     }
 }
