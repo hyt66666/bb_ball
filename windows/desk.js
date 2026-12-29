@@ -14,20 +14,20 @@ const board = [
 ]
 /// 左手管到每排的第几格：5、t、g、b 归左手，6、y、h、n 归右手。
 const split = [6.5, 6, 6.5, 6.75, 7.25, 6.9], WIDE = 15
-/// 每个键：x、z 是离键盘正中几格，w、d 是几格宽、几格深。
+/// 每个键：x、z 是离键盘正中几格，w、d 是几格宽、几格深。键盘朝着它自己，所以从屏幕外看是转了半圈的：空格挨着它，q 在右边，它的左手是画面右边那只爪子（1）。
 export const plan = {}
 for (const [r, line] of board.entries()) {
   let left = 0
   for (const one of line.split(' ')) {
     const [name, w = 1] = one.split(':'), x = left + w / 2; left += +w
-    const put = (name, z, d) => { plan[name] = {x: x - WIDE / 2, z: r - 2.5 + z, w: +w, d, hand: x < split[r] ? 0 : 1} }
+    const put = (name, z, d) => { plan[name] = {x: WIDE / 2 - x, z: 2.5 - r - z, w: +w, d, hand: x < split[r] ? 1 : 0} }
     if (name === 'up') { put('up', -0.25, 0.5); put('down', 0.25, 0.5) } else put(name, 0, 1)
   }
 }
 /// 小键盘上没有的键，按到意思一样的那个上。
 const same = {home: 'left', end: 'right', pgup: 'up', pgdn: 'down'}
 export const spot = key => plan[key] ? key : same[key] ?? 'space'
-/// 这个键偏左还是偏右，-1 到 1。
+/// 这个键在画面上偏左还是偏右，-1 到 1。
 export const side = key => plan[spot(key)].x / (WIDE / 2)
 
 /// 刚敲过的键：t 是几秒敲的，hand 是哪只爪子。空格两只爪子轮着来。
@@ -90,10 +90,10 @@ export class Desk {
   }
   /// 第 i 只爪子的掌心该在哪：刚敲的时候贴着键，马上弹起来，然后悬在键上面等下一个。
   paw(i, t) {
-    const all = taps.hits.filter(h => h.hand === i), h = all.at(-1), g = all.at(-2), d = h ? t - h.t : 9, home = plan[i ? 'k' : 'd']
+    const all = taps.hits.filter(h => h.hand === i), h = all.at(-1), g = all.at(-2), d = h ? t - h.t : 9, home = plan[i ? 'd' : 'k']
     const from = g && h.t - g.t < 0.8 ? plan[g.name] : home, to = h && d < 1.2 ? plan[h.name] : home, k = h ? clamp((d < 1.2 ? d + 0.05 : d - 1.2) / 0.09, 0, 1) : 1, back = d < 1.2 || !h ? from : plan[h.name]
     const [x, y, z] = this.key({x: back.x + (to.x - back.x) * k, z: back.z + (to.z - back.z) * k})
-    const up = d < 0.07 ? -0.10 : 0.30 + 2.2 * Math.max(0, Math.sin(clamp((d - 0.07) / 0.22, 0, 1) * Math.PI))
+    const up = d < 0.07 ? -0.10 : 0.30 + 1.5 * Math.max(0, Math.sin(clamp((d - 0.07) / 0.22, 0, 1) * Math.PI))
     return this.group.localToWorld(new THREE.Vector3(x, y + this.u * (0.21 + up), z))
   }
   /// 刚敲那一下，身子跟着顿一顿。

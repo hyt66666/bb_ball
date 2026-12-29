@@ -22,7 +22,7 @@ enum Taps {
     /// 左手管到每排的第几格：5、t、g、b 归左手，6、y、h、n 归右手。
     private static let split: [Float] = [6.5, 6, 6.5, 6.75, 7.25, 6.9]
     static let wide: Float = 14.5
-    /// 每个键：x、z 是离键盘正中几格，w、d 是几格宽、几格深。
+    /// 每个键：x、z 是离键盘正中几格，w、d 是几格宽、几格深。键盘朝着它自己，所以从屏幕外看是转了半圈的：空格挨着它，q 在右边，它的左手是画面右边那只爪子（1）。
     struct Cap { let x, z, w, d: Float, hand: Int }
     static let plan: [String: Cap] = {
         var all: [String: Cap] = [:]
@@ -30,7 +30,7 @@ enum Taps {
             var left: Float = 0
             for one in line.split(separator: " ") {
                 let p = one.split(separator: ":"), w = p.count > 1 ? Float(p[1])! : 1, x = left + w / 2; left += w
-                func put(_ name: String, _ z: Float, _ d: Float) { all[name] = Cap(x: x - wide / 2, z: Float(r) - 2.5 + z, w: w, d: d, hand: x < split[r] ? 0 : 1) }
+                func put(_ name: String, _ z: Float, _ d: Float) { all[name] = Cap(x: wide / 2 - x, z: 2.5 - Float(r) - z, w: w, d: d, hand: x < split[r] ? 1 : 0) }
                 if p[0] == "up" { put("up", -0.25, 0.5); put("down", 0.25, 0.5) } else { put(String(p[0]), 0, 1) }
             }
         }
@@ -39,7 +39,7 @@ enum Taps {
     /// 小键盘上没有的键，按到意思一样的那个上：苹果键盘上 Home 就是 fn 加左箭头。
     private static let same = ["home": "left", "end": "right", "pgup": "up", "pgdn": "down", "del": "back"]
     static func spot(_ key: String) -> String { plan[key] != nil ? key : same[key] ?? "space" }
-    /// 这个键偏左还是偏右，-1 到 1。
+    /// 这个键在画面上偏左还是偏右，-1 到 1。
     static func side(_ key: String) -> Double { Double(plan[spot(key)]!.x / (wide / 2)) }
 
     /// 空格两只爪子轮着来。
@@ -96,11 +96,11 @@ final class Desk {
     }
     /// 第 i 只爪子的掌心该在哪：刚敲的时候贴着键，马上弹起来，然后悬在键上面等下一个。
     func paw(_ i: Int, _ t: Double) -> V3 {
-        let all = log.hits.filter { $0.hand == i }, h = all.last, g = all.dropLast().last, d = h.map { t - $0.t } ?? 9, spot = { (n: String) in let k = Taps.plan[n]!; return SIMD2(k.x, k.z) }, home = spot(i == 1 ? "k" : "d")
+        let all = log.hits.filter { $0.hand == i }, h = all.last, g = all.dropLast().last, d = h.map { t - $0.t } ?? 9, spot = { (n: String) in let k = Taps.plan[n]!; return SIMD2(k.x, k.z) }, home = spot(i == 1 ? "d" : "k")
         let here = h.map { spot($0.name) } ?? home, busy = h != nil && d < 1.2
         let from = busy ? (g != nil && h!.t - g!.t < 0.8 ? spot(g!.name) : home) : here, to = busy ? here : home
         let k = h == nil ? 1 : Float(clamp((d < 1.2 ? d + 0.05 : d - 1.2) / 0.09)), s = from + (to - from) * k, p = key(s.x, s.y)
-        let up = d < 0.07 ? -0.10 : 0.30 + 2.2 * max(0, sin(clamp((d - 0.07) / 0.22) * .pi))
+        let up = d < 0.07 ? -0.10 : 0.30 + 1.5 * max(0, sin(clamp((d - 0.07) / 0.22) * .pi))
         return group.simdConvertPosition(V3(p.x, p.y + u * Float(0.21 + up), p.z), to: nil)
     }
     /// 刚敲那一下，身子跟着顿一顿。
