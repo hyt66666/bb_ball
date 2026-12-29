@@ -6,6 +6,7 @@ const fs = require('fs'), path = require('path')
 
 const names = ['雾蓝', '奶白', '樱粉', '长毛兔', '银灰', '石墨', '香槟金', '焦糖', '鼠尾草', '祖母绿', '烟紫', '酒红', '午夜蓝'], order = [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 3]   // 新颜色往后加，存着的编号才不会乱；菜单里兔子排最后
                                                                          // 和 puff.js 里的 skins 对着
+const grades = ['低', '中', '高']   // 画质，和 pack.js 里的对着；电脑卡就调低
 const sizes = ['小', '中', '大', '特大']   // 打字时蹦出来的字，和 puff.js 里的对着
 // 窗口多大，身子的圆心（从左上角量）和半径；兔子比毛球大一圈
 const BALL = {w: 124, h: 112, x: 53, y: 60, r: 44}, RABBIT = {w: 256, h: 216, x: 118, y: 118, r: 84}, shape = (skin = saved.skin) => skin === 3 ? RABBIT : BALL
@@ -13,14 +14,14 @@ const BALL = {w: 124, h: 112, x: 53, y: 60, r: 44}, RABBIT = {w: 256, h: 216, x:
 const pad = () => { const [l, t, r, b] = !saved.type ? [0, 0, 0, 0] : saved.skin === 3 ? [0, 10, 0, 26] : [12, 40, 4, 22], k = saved.fur > 1 && saved.skin !== 3 ? 16 : 0; return {l: l + k, t: t + k, r: r + k, b: b + k} }
 const FUR = [0.3, 2.5]   // 毛能调到原来的几倍
 const file = path.join(app.getPath('userData'), 'settings.json')
-let saved = {on: true, skin: 0, type: true, color: 0xffffff, size: 0, fur: 1, eye: null}, win, tray, palette, comb, mixing, grab, solid = false, last = '', at = {x: 0, y: 0}
+let saved = {on: true, skin: 0, type: true, color: 0xffffff, size: 0, fur: 1, eye: null, quality: 2}, win, tray, palette, comb, mixing, grab, solid = false, last = '', at = {x: 0, y: 0}
 const winked = [0, 0]
 
 const real = c => Number.isInteger(c) && c >= 0 && c <= 0xffffff, fits = x => Number.isFinite(x) && x >= FUR[0] && x <= FUR[1]
 function load() {
   try {
     const s = JSON.parse(fs.readFileSync(file, 'utf8'))
-    saved = {on: s.on !== false, skin: names[s.skin] ? s.skin : 0, type: s.type !== false, color: s.color === null || real(s.color) ? s.color : 0xffffff, size: sizes[s.size] ? s.size : 0, fur: fits(s.fur) ? s.fur : 1, eye: real(s.eye) ? s.eye : null, ...(Number.isFinite(s.x) && Number.isFinite(s.y) ? {x: s.x, y: s.y} : {})}
+    saved = {on: s.on !== false, skin: names[s.skin] ? s.skin : 0, type: s.type !== false, color: s.color === null || real(s.color) ? s.color : 0xffffff, size: sizes[s.size] ? s.size : 0, fur: fits(s.fur) ? s.fur : 1, eye: real(s.eye) ? s.eye : null, quality: grades[s.quality] ? s.quality : 2, ...(Number.isFinite(s.x) && Number.isFinite(s.y) ? {x: s.x, y: s.y} : {})}
   } catch {}   // 第一次开，或者文件坏了，就用默认的
 }
 function save(s) {
@@ -69,7 +70,7 @@ function tick() {
 
 function tell(s) {
   if (!alive()) return
-  const all = {on: saved.on, skin: saved.skin, type: saved.type, color: saved.color, size: saved.size, fur: saved.fur, eye: saved.eye, pad: pad(), look: [0, 0], wink: [false, false], ...s}, text = JSON.stringify(all)
+  const all = {on: saved.on, skin: saved.skin, type: saved.type, color: saved.color, size: saved.size, fur: saved.fur, eye: saved.eye, quality: saved.quality, pad: pad(), look: [0, 0], wink: [false, false], ...s}, text = JSON.stringify(all)
   if (text !== last) { last = text; win.webContents.send('state', all) }
 }
 
@@ -132,10 +133,11 @@ const letters = () => [
   {label: '字的大小', submenu: sizes.map((label, size) => ({label, type: 'radio', checked: saved.size === size, click: () => { save({size}); tell({}); menus() }}))},
 ]
 const colors = () => ({label: '换样子', submenu: order.map(skin => ({label: names[skin], type: 'radio', checked: saved.skin === skin, click: () => wear(skin)}))})
+const clarity = () => ({label: '画质', submenu: grades.map((label, quality) => ({label, type: 'radio', checked: saved.quality === quality, click: () => { save({quality}); tell({}); menus() }})).reverse()})
 const typing = () => ({label: '跟着打字', type: 'checkbox', checked: saved.type, click: () => follow(!saved.type)})
 function menus() {
   tray.setContextMenu(Menu.buildFromTemplate([
-    {label: '放在桌面上', type: 'checkbox', checked: saved.on, click: () => show(!saved.on)}, colors(), ...looks(), typing(), ...letters(), {type: 'separator'}, {label: '退出', click: () => app.quit()},
+    {label: '放在桌面上', type: 'checkbox', checked: saved.on, click: () => show(!saved.on)}, colors(), ...looks(), typing(), ...letters(), clarity(), {type: 'separator'}, {label: '退出', click: () => app.quit()},
   ]))
 }
 
@@ -165,7 +167,7 @@ else {
     ipcMain.on('drop', () => { if (grab) { grab = undefined; save(at) } })
     ipcMain.on('pick', (_, c) => { if (real(c)) tune(mixing, c) }); ipcMain.on('mixer', (_, k) => { if (Object.hasOwn(mixes, k)) mixer(k) })
     ipcMain.on('trim', (_, x) => { if (fits(x)) trim(x) }); ipcMain.on('comb', combing)
-    ipcMain.on('menu', () => Menu.buildFromTemplate([colors(), ...looks(), typing(), ...letters(), {label: '收起来', click: () => show(false)}, {type: 'separator'}, {label: '退出', click: () => app.quit()}]).popup({window: win}))
+    ipcMain.on('menu', () => Menu.buildFromTemplate([colors(), ...looks(), typing(), ...letters(), clarity(), {label: '收起来', click: () => show(false)}, {type: 'separator'}, {label: '退出', click: () => app.quit()}]).popup({window: win}))
     win.webContents.on('did-finish-load', () => { last = ''; show(saved.on); follow(saved.type); clearInterval(app.tick); app.tick = setInterval(tick, 33) })
     win.loadFile('index.html')
     for (const k of ['display-removed', 'display-metrics-changed']) screen.on(k, () => { if (!grab) move(home()) })

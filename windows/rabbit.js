@@ -76,8 +76,8 @@ const on = (i, n) => { const y = 1 - 2 * (i + 0.5) / n, q = Math.sqrt(Math.max(0
 
 /// 一把毛。每根是一条正对镜头的细带子，沿着一串点走。
 class Coat {
-  constructor() { for (const k of ['pos', 'tan', 'lit', 'info']) this[k] = new Run(Float32Array); this.ix = new Run(Uint32Array); this.v = 0 }
-  strand(points, lit, {wide, color, ao = 1, loose = 1, taper = 0.9}) {
+  constructor() { for (const k of ['pos', 'tan', 'lit', 'info']) this[k] = new Run(Float32Array); this.ix = new Run(Uint32Array); this.hairs = new Run(Uint32Array); this.v = 0 }
+  strand(points, lit, {wide, color, ao = 1, loose = 1, taper = 0.9, stay = false}) {   // stay 是画质再低也得画的
     // 颜色压进一个数里，省一路数据：每个分量 7 位
     const ink = color.reduce((s, c) => s * 128 + Math.round(Math.sqrt(clamp(c, 0, 1)) * 127), 0), K = points.length - 1
     points.forEach((p, k) => {
@@ -85,9 +85,9 @@ class Coat {
       for (const s of [-1, 1]) { this.pos.push(...p); this.tan.push(...g); this.lit.push(...l, loose); this.info.push(u, s * w, ink, ao) }
       if (k < K) { const q = this.v + k * 2; this.ix.push(q, q + 1, q + 2, q + 1, q + 3, q + 2) }
     })
-    this.v += points.length * 2
+    this.hairs.push(this.v, K + (stay ? 256 : 0)); this.v += points.length * 2
   }
-  mesh() { return pack({position: [this.pos.done(), 3], tangentDir: [this.tan.done(), 3], ball: [this.lit.done(), 4], info: [this.info.done(), 4]}, this.ix.done()) }
+  mesh() { return pack({position: [this.pos.done(), 3], tangentDir: [this.tan.done(), 3], ball: [this.lit.done(), 4], info: [this.info.done(), 4]}, this.ix.done(), this.hairs.done()) }
 }
 
 /// 让一根毛自己长出来：先朝 d 走，越走越往下坠，碰到皮就贴着滑。
@@ -172,7 +172,7 @@ function growHead() {
     coat.strand(cut, chin > 0 ? lit.map(l => norm(lerp(l, [l[0] * 0.5, 0.25, 0.9], chin))) : lit, {wide: mix(0.0070, 0.0050 - 0.0014 * s.puff, s.long) * (0.75 + r() * 0.5), color, ao: mix(1, mix(0.86, 1, layer), s.long) * (1 - under) * (1 - form) * (1 - veil), loose: s.long * (0.9 - 0.5 * s.top) + 0.05})
   }
   // 鼻缝：一个宽 V 接一道竖线，浮在短毛上面。嘴缝埋在毛里，看不见
-  const line = (pts, wide, color) => { const p = pts.map(([x, y]) => { const q = reach(head, [0, y, 0], norm([x, 0, 0.8])); return add(q, grad(head, q), 0.082) }); for (const w of [0, 0.004, -0.004]) coat.strand(p.map(q => add(q, [0, w, 0])), p.map(() => [0, 0.3, 0.95]), {wide, color, loose: 0, taper: 0.6}) }
+  const line = (pts, wide, color) => { const p = pts.map(([x, y]) => { const q = reach(head, [0, y, 0], norm([x, 0, 0.8])); return add(q, grad(head, q), 0.082) }); for (const w of [0, 0.004, -0.004]) coat.strand(p.map(q => add(q, [0, w, 0])), p.map(() => [0, 0.3, 0.95]), {wide, color, loose: 0, taper: 0.6, stay: true}) }
   for (const s of [-1, 1]) { line([[0, -0.366], [s * 0.022, -0.361], [s * 0.044, -0.349], [s * 0.066, -0.333], [s * 0.088, -0.320], [s * 0.108, -0.315]], 0.0070, lerp(SEAM, PINK, 0.58)) }
   line([[0, -0.366], [0, -0.386], [0, -0.406], [0, -0.428]], 0.0105, lerp(SEAM, PINK, 0.15))
   // 头顶那撮：从中间分开，贴着头往两边趴下去，三成搭到脑门前面。随机数重新起头：前面差一根毛，后面就全错开了，两个版本会长得不一样
@@ -313,17 +313,17 @@ export class Rabbit {
     this.scene = new THREE.Scene()
     this.camera = new THREE.PerspectiveCamera(30, 256 / 216, 1, 100); this.camera.position.set(0.06, 2.60, 6.55); this.camera.lookAt(0.06, -0.06, 0)
     this.eyes = [0, 0]; this.turn = [0, 0]; this.lag = 0; this.was = {roll: 0, t: 0}; this.close = [LID, LID]
-    this.look = {push: {value: 0}, time: {value: 0}, gaze: {value: new THREE.Vector2()}}
+    this.look = {push: {value: 0}, time: {value: 0}, gaze: {value: new THREE.Vector2()}, fat: {value: 1}}
     const fur = new THREE.ShaderMaterial({
       uniforms: this.look, side: THREE.DoubleSide,
       vertexShader: `
-        attribute vec3 tangentDir; attribute vec4 ball, info; uniform float push, time;
+        attribute vec3 tangentDir; attribute vec4 ball, info; uniform float push, time, fat;
         varying vec3 vn, vt, vc; varying vec3 vi;
         void main() {
           float u = info.x, ph = ball.x * 3.1 + ball.y * 2.3 + ball.z * 1.7 + position.x * 2.0;
           vec3 air = vec3(sin(time * 1.3 + ph), 0.35 * sin(time * 1.7 + ph * 1.3), cos(time * 1.1 + ph * 0.8)) * 0.014;
           vec3 p = position + (vec3(push, 0.0, 0.0) + air) * u * u * ball.w, from = (inverse(modelViewMatrix) * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-          p += normalize(cross(tangentDir, normalize(from - p)) + vec3(1e-5, 0.0, 0.0)) * info.y;
+          p += normalize(cross(tangentDir, normalize(from - p)) + vec3(1e-5, 0.0, 0.0)) * info.y * (ball.w > 0.0 ? fat : 1.0);   // 鼻缝不跟着变粗
           vn = normalize(mat3(modelMatrix) * ball.xyz); vt = normalize(mat3(modelMatrix) * tangentDir); vi = vec3(u, info.w, clamp(ball.w * 1.1, 0.0, 1.0));
           vec3 c = vec3(floor(info.z / 16384.0), mod(floor(info.z / 128.0), 128.0), mod(info.z, 128.0)) / 127.0; vc = c * c;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);

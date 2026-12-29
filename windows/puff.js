@@ -4,7 +4,7 @@
 import * as THREE from './node_modules/three/build/three.module.js'
 import {Rabbit} from './rabbit.js'
 import {Desk, side, tap} from './desk.js'
-import {pack} from './pack.js'
+import {pack, dress, grades} from './pack.js'
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z)
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
@@ -64,7 +64,7 @@ class Coat {
     }
   }
   mesh() {
-    return pack({position: [this.pos, 3], tangentDir: [this.tan, 3], ball: [this.nrm, 4], info: [this.info, 4]}, this.ix)
+    return pack({position: [this.pos, 3], tangentDir: [this.tan, 3], ball: [this.nrm, 4], info: [this.info, 4]}, this.ix, Uint32Array.from({length: this.ix.length / 3 / this.seg}, (_, i) => i % 2 ? this.seg : i * (this.seg + 1)))
   }
 }
 
@@ -131,13 +131,13 @@ export class Puff {
     this.camera.position.set(0.20, 1.58, 6.87); this.camera.lookAt(0.20, 0.18, 0)
     this.lag = 0; this.eyes = [0, 0]; this.turn = [0, 0]; this.was = {roll: 0, t: 0}
     const color = () => ({value: new THREE.Color()})
-    this.look = {top: color(), low: color(), dark: color(), tip: color(), blush: color(), socket: {value: new THREE.Vector2(1, 1)}, push: {value: 0}, time: {value: 0}, gaze: {value: new THREE.Vector2()}, len: {value: 1}}
+    this.look = {top: color(), low: color(), dark: color(), tip: color(), blush: color(), socket: {value: new THREE.Vector2(1, 1)}, push: {value: 0}, time: {value: 0}, gaze: {value: new THREE.Vector2()}, len: {value: 1}, fat: {value: 1}}
 
     const hair = new THREE.ShaderMaterial({
       uniforms: this.look, side: THREE.DoubleSide,
       vertexShader: `
         attribute vec3 tangentDir; attribute vec4 ball, info;
-        uniform float push, time, len;
+        uniform float push, time, len, fat;
         varying vec3 vn, vd; varying vec4 vi;
         void main() {
           float u = info.x, ph = ball.x * 3.1 + ball.y * 2.3 + ball.z * 1.7;
@@ -146,7 +146,7 @@ export class Puff {
           vec3 root = ball.xyz * 0.985, p = root + (position - root) * grow + (vec3(push, 0.0, 0.0) + air) * u * u * ball.w * grow;
           p.y -= max(grow - 1.0, 0.0) * u * u * 0.09;   // 长了就坠一点
           vec3 from = (inverse(modelViewMatrix) * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-          p += normalize(cross(tangentDir, normalize(from - p)) + vec3(1e-5, 0.0, 0.0)) * info.y;
+          p += normalize(cross(tangentDir, normalize(from - p)) + vec3(1e-5, 0.0, 0.0)) * info.y * fat;
           vn = normalize(mat3(modelMatrix) * ball.xyz); vd = normalize(mat3(modelMatrix) * tangentDir);
           vi = vec4(u, info.z, info.w, ball.x);
           gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
@@ -273,12 +273,12 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)')
 let made = {}
 renderer.domElement.addEventListener('webglcontextrestored', () => { made = {} })   // 显卡重启过，毛的数据没了，重新长
 /// 毛球和兔子各长一次毛，用到才长。
-const puffFor = (skin, fur = now.fur, eye = now.eye) => { const k = !!skins[skin].rabbit, p = made[k] ??= k ? new Rabbit({iris: glass, shade: shadow}) : new Puff(); p.wear(skin); p.groom?.(fur, eye); return p }
-let now = {on: true, skin: 0, color: null, size: 1, fur: 1, eye: null, look: [0, 0], wink: [false, false], pad: {l: 0, t: 0, r: 0, b: 0}}, frames = 0, size = ''
+const puffFor = (skin, fur = now.fur, eye = now.eye, q = now.quality) => { const k = !!skins[skin].rabbit, p = made[k] ??= k ? new Rabbit({iris: glass, shade: shadow}) : new Puff(); p.wear(skin); p.groom?.(fur, eye); if (p.grade !== q) { p.grade = q; p.look.fat.value = grades[q].fat; dress(p.scene, q) } return p }
+let now = {on: true, skin: 0, color: null, size: 1, fur: 1, eye: null, quality: 2, look: [0, 0], wink: [false, false], pad: {l: 0, t: 0, r: 0, b: 0}}, frames = 0, size = ''
 
 function draw() {
   if (!now.on) return
-  const k = devicePixelRatio * (skins[now.skin].rabbit ? 2 : 1), s = `${innerWidth} ${innerHeight} ${k}`   // 兔子的毛太细，按两倍大小画再缩回去才软
+  const k = devicePixelRatio * (skins[now.skin].rabbit ? grades[now.quality].rabbit : 1), s = `${innerWidth} ${innerHeight} ${k}`   // 兔子的毛太细，按两倍大小画再缩回去才软
   if (s !== size) { size = s; renderer.setPixelRatio(k); renderer.setSize(innerWidth, innerHeight) }   // 拖到缩放不一样的屏幕上，跟着变清楚
   const puff = puffFor(now.skin), m = now.pad, w = innerWidth - m.l - m.r, h = innerHeight - m.t - m.b
   puff.camera.aspect = w / h; puff.camera.setViewOffset(w, h, -m.l, -m.t, innerWidth, innerHeight)   // 多留的那一圈不改变它的大小和位置
@@ -288,7 +288,8 @@ function draw() {
 }
 let told = false, soon = 0
 window.pet?.state(s => {
-  const same = s.color === now.color && s.size === now.size; now = s
+  const same = s.color === now.color && s.size === now.size, paced = s.quality === now.quality; now = s
+  if (!paced) { clearInterval(timer); timer = setInterval(draw, 1000 / grades[now.quality].fps) }
   if (told && !same && s.on && s.type) soon ||= setTimeout(() => { soon = 0; pop('h', 'A') }, 120)   // 在挑颜色、大小：蹦一个看看
   told = true
 })
@@ -318,7 +319,7 @@ function pop(key, text) {
   o.onanimationend = () => o.remove(); document.body.append(o)
 }
 window.pet?.key(type)
-let timer = setInterval(draw, 1000 / 24)
+let timer = setInterval(draw, 1000 / grades[now.quality].fps)
 addEventListener('pointerdown', e => { if (e.button === 0) { document.body.setPointerCapture(e.pointerId); window.pet?.grab() } })
 for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => window.pet?.drop())
 addEventListener('contextmenu', e => { e.preventDefault(); window.pet?.menu() })
@@ -338,7 +339,7 @@ function sheet(cols, w, h, cells) {
 /// 走查用：看看现在什么样、画了几帧；画说明图里那几张。
 window.check = {
   type,
-  now: () => ({...now, frames, gpu: renderer.getContext().getParameter(renderer.getContext().VERSION)}),
+  now: () => ({...now, frames, triangles: renderer.info.render.triangles, gpu: renderer.getContext().getParameter(renderer.getContext().VERSION)}),
   faces() {
     const all = [[[0, 0], [false, false]], [[-0.9, 0.1], [false, false]], [[0.65, 0.65], [false, false]], [[0, 0], [true, false]], [[0, 0], [false, true]]]
     return sheet(5, 320, 270, ['#e3e8ee', '#e9e4db', '#2a2c34', '#cfd8d3'].flatMap((bg, skin) => all.map(([look, wink]) => ({skin, look, wink, bg})))).toDataURL()

@@ -170,6 +170,7 @@ try {
   fs.writeFileSync(prefs, JSON.stringify({on: true, skin: 3, x: 200, y: 200, type: false, fur: 2.5, eye: 0xd8434a}))
   child = start(); app = await connect(); await until(async () => (await now()).frames > 2, 30000); await sleep(500)
   const bun = await box(); check('兔子不受毛长影响', bun.w === 256 && bun.h === 216 && near(bun.x, 200), JSON.stringify(bun))
+  const most = await now(); check('没选过画质就是高，毛一根不少', most.quality === 2 && most.triangles === 1368100, String(most.triangles))
   // 一张和一张比，数差得多的像素。先空画两次：头几张是从正在动的姿势接着画的，会差一点点
   const diff = await app.run(`(() => {
     const shot = (fur, eye) => check.pixels(3, fur, eye), off = (a, b) => a.reduce((n, x, i) => n + (Math.abs(x - b[i]) > 8), 0)
@@ -185,6 +186,14 @@ try {
   check('显卡重启过，毛能长回来', back[0] <= diff[0] + 20 && back[1] > 50, `差 ${back[0]}`)
   png('furs.png', await app.run('check.furs()')); png('eyes.png', await app.run('check.eyes()'))
 
+  // 画质低：毛少画九成，一秒也少画几次
+  const child3 = child; await quit(); await until(() => child3.exitCode !== null, 15000)
+  fs.writeFileSync(prefs, JSON.stringify({on: true, skin: 3, x: 200, y: 200, type: false, quality: 0}))
+  child = start(); app = await connect(); await until(async () => (await now()).frames > 2, 30000); await sleep(500)
+  const g0 = await now(); await sleep(3000); const g1 = await now(), slow = (g1.frames - g0.frames) / 3
+  check('画质低：毛少画了，一秒最多画十五次', g1.quality === 0 && g1.triangles > 5e4 && g1.triangles < 2e5 && slow > (process.env.CI ? 2 : 12) && slow < 16.5, `${g1.triangles} 个三角形，${slow.toFixed(1)} 次`)
+  png('low.png', (await app.send('Page.captureScreenshot', {format: 'png'})).result.data)
+
   // 调色盘开着、刚调完就关：要退得干净，刚调的也得存上。以前计时器还在碰没了的窗口，会一直弹报错
   await app.run('pet.mixer("color")'); const open = await connect(15000, 'palette.html'); await sleep(400); open.close()
   const dying = child; app.run('pet.pick(0x123456); setTimeout(() => window.close(), 60); 1').catch(() => {})
@@ -195,7 +204,7 @@ try {
   app.close(); fs.rmSync(prefs, {force: true})
   child = start(); app = await connect(); await until(async () => (await now()).frames > 2, 30000); await sleep(500)
   const first = await now(), room = await box(); check('第一次打开，「跟着打字」就开着', first.type === true && room.w === 140 && room.h === 174, JSON.stringify([first.type, room]))
-  check('第一次打开，字是白色小号', first.color === 0xffffff && first.size === 0, JSON.stringify([first.color, first.size]))
+  check('第一次打开，字是白色小号，画质是高', first.color === 0xffffff && first.size === 0 && first.quality === 2, JSON.stringify([first.color, first.size]))
   if (win) { const got = await heard(() => press(0x48)); check('第一次打开，按键就会弹', got.join('') === 'h', JSON.stringify(got)) }
   await quit()
   await until(() => child.exitCode !== null, 15000)
