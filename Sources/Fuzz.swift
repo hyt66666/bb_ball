@@ -346,13 +346,14 @@ struct PuffView: NSViewRepresentable {
         let v = PuffStage(frame: .zero, device: c.coordinator.pen.device)
         v.colorPixelFormat = .bgra8Unorm; v.colorspace = CGColorSpace(name: CGColorSpace.sRGB); v.depthStencilPixelFormat = .depth32Float; v.sampleCount = 4
         v.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0); v.layer?.isOpaque = false; v.delegate = c.coordinator; v.autoResizeDrawable = false
+        v.isPaused = true; v.enableSetNeedsDisplay = false   // 什么时候画自己掐表，见 Driver.pace
         updateNSView(v, context: c)
         return v
     }
 
     func updateNSView(_ v: MTKView, context c: Context) {
         c.coordinator.now = now
-        v.preferredFramesPerSecond = now.still ? 4 : 24
+        c.coordinator.pace(v, now.still ? 4 : 24)
         c.coordinator.pick(rabbit: Skin.at(now.skin).rabbit)
     }
 
@@ -361,6 +362,20 @@ struct PuffView: NSViewRepresentable {
         var now = Now()
         private lazy var queue = pen.device?.makeCommandQueue()
         private var made: [Bool: any Doll] = [:], shown: Bool?
+        private var clock: Timer?, rate = 0.0
+
+        /// 一秒画几张。不用 MTKView 自带的节拍：屏幕黑着时打开，它要不到节拍，屏幕亮了也不会再要，窗口就一直是空的。
+        func pace(_ v: MTKView, _ fps: Double) {
+            guard fps != rate else { return }
+            rate = fps; clock?.invalidate()
+            let t = Timer(timeInterval: 1 / fps, repeats: true) { [weak v] t in
+                MainActor.assumeIsolated {
+                    guard let v else { return t.invalidate() }
+                    if v.window?.occlusionState.contains(.visible) == true { v.draw() }   // 看不见就歇着
+                }
+            }
+            t.tolerance = 0.1 / fps; RunLoop.main.add(t, forMode: .common); clock = t   // .common：菜单开着也照样动
+        }
 
         /// 毛球和兔子各长一次毛，用到才长；长好之前先空着，窗口大小已经变了，留着原来那个会忽然变大。
         func pick(rabbit: Bool) {
