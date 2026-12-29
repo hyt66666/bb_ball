@@ -21,8 +21,10 @@ jobs:
       - name: 打包
         run: npm run build
         env: {CSC_IDENTITY_AUTO_DISCOVERY: 'false'}
+      - name: 安装
+        run: node setup.mjs dist/BB-Ball-Windows.exe
       - name: 走查
-        run: node smoke.mjs dist/BB-Ball-Windows.exe
+        run: node smoke.mjs "$env:LOCALAPPDATA\Programs\bb-ball\BB Ball.exe"
       - name: 留下截图
         if: always()
         uses: actions/upload-artifact@v4
@@ -30,7 +32,7 @@ jobs:
       - name: 更新下载
         env: {GH_TOKEN: '${{ github.token }}'}
         run: |
-          $note = "下载 BB-Ball-Windows.exe，双击就能用，不用安装。没有签名，第一次打开 Windows 会拦一下，点「更多信息 → 仍要运行」。源码提交 $env:GITHUB_SHA，windows 目录有改动就自动更新。desktop.png 是打包机上的实拍。"
+          $note = "下载 BB-Ball-Windows.exe，双击就装好并打开，不用管理员权限，以后从桌面图标打开。没有签名，第一次打开 Windows 会拦一下，点「更多信息 → 仍要运行」。源码提交 $env:GITHUB_SHA，windows 目录有改动就自动更新。desktop.png 是打包机上的实拍。"
           gh release view windows 2>$null
           if ($LASTEXITCODE -ne 0) { gh release create windows --target $env:GITHUB_SHA --title "Windows 版" --notes $note } else { gh release edit windows --notes $note }
           if ($LASTEXITCODE -ne 0) { exit 1 }

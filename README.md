@@ -32,9 +32,9 @@ Mac 和 Windows 桌面上的一个毛团子：比拇指大一点，在原地滚�
 
 ## Windows 上安装
 
-到[下载页](https://github.com/hyt66666/bb_ball/releases/tag/windows)下 `BB-Ball-Windows.exe`，双击就能用，不用安装。要 64 位的 Windows 10 或 11。
+到[下载页](https://github.com/hyt66666/bb_ball/releases/tag/windows)下 `BB-Ball-Windows.exe`，双击就装好并打开，不用管理员权限；以后从桌面图标或开始菜单打开。要更新就下新的再双击一次，设置都留着；不想要了在「设置 → 应用」里卸载。要 64 位的 Windows 10 或 11。
 
-没有买签名证书，第一次打开会被 SmartScreen 拦一下，点「更多信息 → 仍要运行」。想开机就在：按 Win + R，输入 `shell:startup`，把它的快捷方式放进去。
+没有买签名证书，第一次打开会被 SmartScreen 拦一下，点「更多信息 → 仍要运行」。想开机就在：按 Win + R，输入 `shell:startup`，把桌面上的图标复制进去。
 
 ## Mac 上安装
 
@@ -69,5 +69,6 @@ Windows 版在 `windows/`，用 Electron 和 Three.js 写，毛的长法、颜�
 
 - `puff.js`：长什么样，对应 `Fuzz.swift`；`rabbit.js` 是长毛兔，对应 `Rabbit.swift`；`pack.js` 管毛的数据怎么交给显卡；`desk.js` 是小键盘和爪子，对应 `Desk.swift`；`keys.js` 听键盘，对应 `Keys.swift`；`palette.html`、`palette.js` 是调色盘，`comb.html`、`comb.js` 调毛长，对应 `Palette.swift`。
 - `main.js`：窗口、拖动、鼠标和托盘，对应 `Pet.swift`。
+- `installer.nsh`：安装包装之前先把开着的关掉；`setup.mjs`：在 Windows 上走一遍安装、重装、卸载。
 - `smoke.mjs`：走查，把程序跑起来真的动鼠标、按键盘试一遍。
 - 改完推到 `main`，GitHub 会在 Windows 上打包、走查，全过了才更新下载。本机调试：`cd windows && npm ci && npm start`。
