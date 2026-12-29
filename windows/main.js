@@ -13,20 +13,23 @@ const BALL = {w: 124, h: 112, x: 53, y: 60, r: 44}, RABBIT = {w: 256, h: 216, x:
 const pad = () => { const [l, t, r, b] = !saved.type ? [0, 0, 0, 0] : saved.skin === 3 ? [0, 10, 0, 26] : [12, 40, 4, 22], k = saved.fur > 1 && saved.skin !== 3 ? 16 : 0; return {l: l + k, t: t + k, r: r + k, b: b + k} }
 const FUR = [0.3, 2.5]   // 毛能调到原来的几倍
 const file = path.join(app.getPath('userData'), 'settings.json')
-let saved = {on: true, skin: 0, type: false, color: null, size: 1, fur: 1, eye: null}, win, tray, palette, comb, mixing, grab, solid = false, last = '', at = {x: 0, y: 0}
+let saved = {on: true, skin: 0, type: true, color: 0xffffff, size: 0, fur: 1, eye: null}, win, tray, palette, comb, mixing, grab, solid = false, last = '', at = {x: 0, y: 0}
 const winked = [0, 0]
 
 const real = c => Number.isInteger(c) && c >= 0 && c <= 0xffffff, fits = x => Number.isFinite(x) && x >= FUR[0] && x <= FUR[1]
 function load() {
   try {
     const s = JSON.parse(fs.readFileSync(file, 'utf8'))
-    saved = {on: s.on !== false, skin: names[s.skin] ? s.skin : 0, type: s.type === true, color: real(s.color) ? s.color : null, size: sizes[s.size] ? s.size : 1, fur: fits(s.fur) ? s.fur : 1, eye: real(s.eye) ? s.eye : null, ...(Number.isFinite(s.x) && Number.isFinite(s.y) ? {x: s.x, y: s.y} : {})}
+    saved = {on: s.on !== false, skin: names[s.skin] ? s.skin : 0, type: s.type !== false, color: s.color === null || real(s.color) ? s.color : 0xffffff, size: sizes[s.size] ? s.size : 0, fur: fits(s.fur) ? s.fur : 1, eye: real(s.eye) ? s.eye : null, ...(Number.isFinite(s.x) && Number.isFinite(s.y) ? {x: s.x, y: s.y} : {})}
   } catch {}   // 第一次开，或者文件坏了，就用默认的
 }
 function save(s) {
   Object.assign(saved, s)
   try { fs.writeFileSync(file, JSON.stringify(saved)) } catch (e) { console.error('没存上：', e.message) }
 }
+
+/// 窗口还在不在。退出时窗口先没，计时器、菜单还会再来一下，这时碰它就会弹报错。
+const alive = () => !!win && !win.isDestroyed()
 
 /// 上次放在哪就还在哪；没放过，或者那块屏幕拔了，就待在右下角。
 function home() {
@@ -37,7 +40,7 @@ function home() {
 }
 // 每次都连大小一起给：缩放不是 100% 的屏幕上只改位置，窗口会越拖越大
 function outer(p) { const m = pad(), b = shape(); return {x: p.x - m.l, y: p.y - m.t, width: b.w + m.l + m.r, height: b.h + m.t + m.b} }
-function move(p) { at = {x: Math.round(p.x), y: Math.round(p.y)}; win.setBounds(outer(at)) }
+function move(p) { at = {x: Math.round(p.x), y: Math.round(p.y)}; if (alive()) win.setBounds(outer(at)) }
 
 /// 鼠标键有没有按下，点在哪个窗口上都算。Windows 上直接问系统，不装钩子。
 const pressed = process.platform !== 'win32' ? () => [false, false] : (() => {
@@ -50,7 +53,7 @@ let held = [false, false]
 let keys
 
 function tick() {
-  if (!saved.on) return
+  if (!saved.on || !alive()) return
   const m = screen.getCursorScreenPoint(), t = Date.now()
   if (grab) move({x: m.x - grab.x, y: m.y - grab.y})
   const b = shape(), x = m.x - at.x - b.x, y = at.y + b.y - m.y, far = Math.hypot(x, y)
@@ -65,11 +68,13 @@ function tick() {
 }
 
 function tell(s) {
+  if (!alive()) return
   const all = {on: saved.on, skin: saved.skin, type: saved.type, color: saved.color, size: saved.size, fur: saved.fur, eye: saved.eye, pad: pad(), look: [0, 0], wink: [false, false], ...s}, text = JSON.stringify(all)
   if (text !== last) { last = text; win.webContents.send('state', all) }
 }
 
 function show(on) {
+  if (!alive()) return
   save({on})
   if (on) { move(home()); win.showInactive() } else { grab = undefined; win.hide() }
   tell({}); menus()
@@ -93,7 +98,7 @@ function follow(type) {
 
 /// 字的颜色、眼睛的颜色、毛的长度：一边拖一边生效，停下来才存。颜色是 null 就用原来的。
 let later
-function tune(key, v) { saved[key] = v; tell({}); clearTimeout(later); later = setTimeout(() => { save({}); menus() }, 200) }
+function tune(key, v) { saved[key] = v; tell({}); clearTimeout(later); later = setTimeout(() => { later = undefined; save({}); menus() }, 200) }
 function trim(fur) { const was = saved.fur > 1; tune('fur', fur); if (was !== fur > 1) move(at) }
 /// 小窗口开在它旁边，不挡着它。
 function beside(page, title, w, h, ready) {
@@ -109,13 +114,13 @@ function beside(page, title, w, h, ready) {
 const mixes = {color: '字的颜色', eye: '眼睛的颜色'}
 function mixer(key) {
   mixing = key
-  const fill = () => palette.webContents.send('picked', {key: mixing, now: saved[mixing] ?? (mixing === 'eye' ? 0xa9683f : 0xffffff)})
+  const fill = () => palette?.webContents.send('picked', {key: mixing, now: saved[mixing] ?? (mixing === 'eye' ? 0xa9683f : 0xffffff)})
   if (palette) { palette.setTitle(mixes[key]); fill(); return palette.focus() }
   palette = beside('palette.html', mixes[key], 270, 268, fill); palette.on('closed', () => { palette = undefined })
 }
 function combing() {
   if (comb) return comb.focus()
-  comb = beside('comb.html', '毛的长度', 270, 92, () => comb.webContents.send('picked', {now: saved.fur, range: FUR})); comb.on('closed', () => { comb = undefined })
+  comb = beside('comb.html', '毛的长度', 270, 92, () => comb?.webContents.send('picked', {now: saved.fur, range: FUR})); comb.on('closed', () => { comb = undefined })
 }
 /// 只有毛球能调，兔子不变。
 const looks = () => saved.skin === 3 ? [] : [
@@ -147,6 +152,8 @@ else {
       webPreferences: {preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false},
     })
     win.setIgnoreMouseEvents(true)
+    // 它没了就整个退出：计时器停掉，刚调的还没存就存上，别的小窗口一起关
+    win.on('closed', () => { clearInterval(app.tick); if (later) { clearTimeout(later); later = undefined; save({}) } win = undefined; app.quit() })
     win.webContents.on('will-navigate', e => e.preventDefault())
     win.webContents.setWindowOpenHandler(() => ({action: 'deny'}))
     tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'icon.png')).resize({width: 32, height: 32, quality: 'best'}))

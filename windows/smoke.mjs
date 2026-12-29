@@ -29,6 +29,7 @@ async function connect(ms = 60000, file = 'index.html') {
 }
 const png = (name, url) => fs.writeFileSync(path.join(out, name), Buffer.from(url.replace(/^.*,/, ''), 'base64'))
 
+fs.writeFileSync(prefs, JSON.stringify({type: false}))   // 前半截先关着「跟着打字」：窗口不多留那一圈，位置好算
 let child = start(), app
 const quit = async () => { await Promise.race([app.send('Browser.close'), sleep(1000)]); app.close() }   // 关得快的话等不到回话
 try {
@@ -96,7 +97,7 @@ try {
   // 关掉再开：颜色、位置还在；收起来以后再开一次，它就出来
   const old = child; await quit()
   await until(() => old.exitCode !== null, 15000); check('退得干净', old.exitCode !== null)
-  fs.writeFileSync(prefs, JSON.stringify({on: false, skin: 1, x: 200, y: 200}))
+  fs.writeFileSync(prefs, JSON.stringify({on: false, skin: 1, x: 200, y: 200, type: false}))
   child = start(); app = await connect(); await sleep(2500)
   const h = await now(); check('收起来的，开了也不露面', !h.on && h.skin === 1, JSON.stringify(h))
   const again = start(); check('再开一次就叫出来，不会有两只', await until(async () => { const s = await now(); return s.on && s.frames > 0 && again.exitCode !== null }, 40000), JSON.stringify(await now()))
@@ -166,7 +167,7 @@ try {
   comb.close()
   await app.run('pet.trim(2)'); await sleep(400); check('毛球：调长了', (await box()).w === y.w + 32)
   const child2 = child; await quit(); await until(() => child2.exitCode !== null, 15000)
-  fs.writeFileSync(prefs, JSON.stringify({on: true, skin: 3, x: 200, y: 200, fur: 2.5, eye: 0xd8434a}))
+  fs.writeFileSync(prefs, JSON.stringify({on: true, skin: 3, x: 200, y: 200, type: false, fur: 2.5, eye: 0xd8434a}))
   child = start(); app = await connect(); await until(async () => (await now()).frames > 2, 30000); await sleep(500)
   const bun = await box(); check('兔子不受毛长影响', bun.w === 256 && bun.h === 216 && near(bun.x, 200), JSON.stringify(bun))
   // 一张和一张比，数差得多的像素。先空画两次：头几张是从正在动的姿势接着画的，会差一点点
@@ -176,6 +177,19 @@ try {
   })()`)
   check('兔子的毛和眼睛没变', diff[1] <= diff[0] + 20, `同样的画两次差 ${diff[0]}，调过的差 ${diff[1]}`)
   png('furs.png', await app.run('check.furs()')); png('eyes.png', await app.run('check.eyes()'))
+
+  // 调色盘开着、刚调完就关：要退得干净，刚调的也得存上。以前计时器还在碰没了的窗口，会一直弹报错
+  await app.run('pet.mixer("color")'); const open = await connect(15000, 'palette.html'); await sleep(400); open.close()
+  const dying = child; app.run('pet.pick(0x123456); setTimeout(() => window.close(), 60); 1').catch(() => {})
+  await until(() => dying.exitCode !== null, 8000); check('开着调色盘关掉，退得干净', dying.exitCode !== null)
+  check('刚调的颜色存上了', JSON.parse(fs.readFileSync(prefs, 'utf8')).color === 0x123456); if (dying.exitCode === null) dying.kill()
+
+  // 头一回打开，什么都没存过：「跟着打字」就是开着的
+  app.close(); fs.rmSync(prefs, {force: true})
+  child = start(); app = await connect(); await until(async () => (await now()).frames > 2, 30000); await sleep(500)
+  const first = await now(), room = await box(); check('第一次打开，「跟着打字」就开着', first.type === true && room.w === 140 && room.h === 174, JSON.stringify([first.type, room]))
+  check('第一次打开，字是白色小号', first.color === 0xffffff && first.size === 0, JSON.stringify([first.color, first.size]))
+  if (win) { const got = await heard(() => press(0x48)); check('第一次打开，按键就会弹', got.join('') === 'h', JSON.stringify(got)) }
   await quit()
   await until(() => child.exitCode !== null, 15000)
 } catch (e) { check('走查跑完', false, String(e.stack || e)) }

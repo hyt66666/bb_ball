@@ -9,10 +9,10 @@ final class Pet: NSObject, ObservableObject {
     @AppStorage("petOn") var on = true { didSet { objectWillChange.send(); layout() } }
     @AppStorage("petSkin") var skin = 0 { didSet { objectWillChange.send(); fit(from: oldValue); if Skin.at(skin).rabbit { Comb.shared.close(); Palette.shared.close("眼睛的颜色") } } }
 
-    @AppStorage("petType") var type = false { didSet { objectWillChange.send(); follow() } }
+    @AppStorage("petType") var type = true { didSet { objectWillChange.send(); follow() } }
     /// 字的颜色，-1 是跟着毛色；大小是 Ink.sizes 里的第几个。
-    @AppStorage("petColor") var color = -1 { didSet { objectWillChange.send(); sample() } }
-    @AppStorage("petSize") var size = 1 { didSet { objectWillChange.send(); sample() } }
+    @AppStorage("petColor") var color = 0xffffff { didSet { objectWillChange.send(); sample() } }
+    @AppStorage("petSize") var size = 0 { didSet { objectWillChange.send(); sample() } }
     /// 毛长到原来的几倍；眼睛的颜色，-1 是原来的。只管毛球，兔子不变。
     @AppStorage("petFur") var fur = 1.0 { didSet { objectWillChange.send(); if (fur > 1) != (oldValue > 1) { refit(Skin.at(skin).pad(type, oldValue)) } } }
     @AppStorage("petEye") var eye = -1 { didSet { objectWillChange.send() } }

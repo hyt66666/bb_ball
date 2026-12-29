@@ -517,7 +517,7 @@ struct PuffView: NSViewRepresentable {
             let q = NSRect(x: Double(i * w) + (Double(w) - W * k) / 2, y: (Double(h) - H * k) / 2, width: W * k, height: H * k)
             rgb(bg).setFill(); NSRect(x: i * w, y: 0, width: w, height: h).fill()
             Taps.log.withLock { $0 = .init() }
-            let pops = word.enumerated().map { n, c in let t = 0.96 - Double(3 - n) * 0.19; Taps.tap(c, t); return Pop(id: n, key: c, text: c, skin: s, born: t - 0.10) }
+            let pops = word.enumerated().map { n, c in let t = 0.96 - Double(3 - n) * 0.19; Taps.tap(c, t); return Pop(id: n, key: c, text: c, skin: s, born: t - 0.10, color: 0xffffff, size: 0) }
             Taps.log.withLock { $0.last = 0 }   // 键盘早就摆好了
             widen(d.camera, true, s)
             snap(d, i, size: q.size).draw(in: q)
