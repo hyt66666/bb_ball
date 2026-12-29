@@ -79,7 +79,7 @@ final class Desk {
         }
     }
     private func key(_ col: Float, _ row: Float) -> V3 { V3(col * u, top * 0.72, row * u) }
-    func wear(_ b: Int, _ k: Int, _ m: Int, _ h: Int) { for (x, c) in [(board, b), (keys, k), (mark, m), (hot, h)] { x.setValue(linear(c), forKey: "dye") } }
+    func wear(_ b: Int, _ k: Int, _ m: Int) { for (x, c) in [(board, b), (keys, k), (mark, m), (hot, 0xb2b2b6)] { x.setValue(linear(c), forKey: "dye") } }
 
     /// 停下来三秒半就收回去。
     func set(_ t: Double) {
@@ -91,7 +91,7 @@ final class Desk {
         for (i, c) in caps.enumerated() {
             let d = log.hits.last { $0.name == c.name }.map { t - $0.t } ?? 9
             c.node.simdPosition.y = top * 0.72 - u * 0.30 * Float(d < 0.10 ? 1 : clamp(1 - (d - 0.10) / 0.10))
-            if c.lit != (d < 0.35) { caps[i].lit.toggle(); c.node.geometry!.materials = [caps[i].lit ? hot : c.dyed ? mark : keys] }   // 刚敲的变个颜色，爪子抬起来看得见是哪个
+            if c.lit != (d < 0.35) { caps[i].lit.toggle(); c.node.geometry!.materials = [caps[i].lit ? hot : c.dyed ? mark : keys] }   // 刚敲的变灰，爪子抬起来看得见是哪个
         }
     }
     /// 第 i 只爪子的掌心该在哪：刚敲的时候贴着键，马上弹起来，然后悬在键上面等下一个。

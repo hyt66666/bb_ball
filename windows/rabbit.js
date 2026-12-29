@@ -332,7 +332,7 @@ export class Rabbit {
     const grown = growBody(); place(grown.trunk, fur, this.body); place(hide(body, BODY, p => lerp(CREAM, UMBER, tan(p))), skin, this.body)
     place(hide(chest, CHEST, () => CREAM), skin, this.body)
     this.paws = [-1, 1].map((s, i) => { const o = new THREE.Group(); place(grown.paws[i], fur, o); place(hide(leg(s), inLeg(s), () => CREAM), skin, o); this.scene.add(o); return o })
-    this.desk = new Desk([HEAD[0], -1.05, 1.42], 1.62, 0.18); this.desk.wear(0xcdb9a6, 0xfff8ee, 0xecc0b8, 0x8a5f4e); this.scene.add(this.desk.group)
+    this.desk = new Desk([HEAD[0], -1.05, 1.42], 1.62, 0.18); this.desk.wear(0xcdb9a6, 0xfff8ee, 0xecc0b8); this.scene.add(this.desk.group)
     place(growHead(), fur, this.head)
     place(hide(head, [0, 0, 0], q => q[2] > 0.05 && Math.abs(q[0]) < mask(q[1]) + 0.01 ? lerp(WHITE, PINK, snout(q) * 0.85) : eyeward(q) < 0.20 ? GREY : q[1] > 0.30 && q[2] > 0 ? TAUPE : lerp(lerp(DEEP, TAUPE, 0.4), CREAM, smooth(-0.35, -0.55, q[1]))), skin, this.head)
     for (const e of ears) place(earHide(e), skin, this.head)

@@ -64,7 +64,7 @@ export class Desk {
     const u = this.u = wide / (WIDE + 0.6)
     this.at = at; this.out = 0; this.was = 0; this.top = u * 0.62
     this.group = new THREE.Group(); this.group.rotation.x = tilt; this.group.visible = false
-    this.board = plastic(0xffffff); this.keys = plastic(0xffffff); this.mark = plastic(0xffffff); this.hot = plastic(0xffffff)
+    this.board = plastic(0xffffff); this.keys = plastic(0xffffff); this.mark = plastic(0xffffff); this.hot = plastic(0xb2b2b6)
     const add = (w, h, d, r, m) => { const o = new THREE.Mesh(brick(w, h, d, r), m); this.group.add(o); return o }
     add(wide, u * 0.62, u * 6.6, u * 0.30, this.board)
     this.caps = Object.entries(plan).map(([name, k]) => {
@@ -73,7 +73,7 @@ export class Desk {
     })
   }
   key(k) { return [k.x * this.u, this.top * 0.72, k.z * this.u] }
-  wear(board, keys, mark, hot) { this.board.uniforms.paint.value.set(board); this.keys.uniforms.paint.value.set(keys); this.mark.uniforms.paint.value.set(mark); this.hot.uniforms.paint.value.set(hot) }
+  wear(board, keys, mark) { this.board.uniforms.paint.value.set(board); this.keys.uniforms.paint.value.set(keys); this.mark.uniforms.paint.value.set(mark) }
 
   /// 停下来三秒半就收回去。
   set(t) {
@@ -84,7 +84,7 @@ export class Desk {
     for (const c of this.caps) {
       const h = taps.hits.findLast(h => h.name === c.name), d = h ? t - h.t : 9
       c.o.position.y = this.top * 0.72 - this.u * 0.30 * (d < 0.10 ? 1 : clamp(1 - (d - 0.10) / 0.10, 0, 1))
-      c.o.material = d < 0.35 ? this.hot : c.dyed ? this.mark : this.keys   // 刚敲的变个颜色，爪子抬起来看得见是哪个
+      c.o.material = d < 0.35 ? this.hot : c.dyed ? this.mark : this.keys   // 刚敲的变灰，爪子抬起来看得见是哪个
     }
     this.group.updateMatrixWorld()
   }

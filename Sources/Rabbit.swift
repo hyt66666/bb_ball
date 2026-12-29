@@ -355,7 +355,7 @@ final class Rabbit: Doll, @unchecked Sendable {
         let grown = growBody(); put(grown.trunk, fur, trunk); put(hide(body, BODY) { lerp(CREAM, UMBER, tan($0)) }, skin, trunk)
         put(hide(chest, CHEST) { _ in CREAM }, skin, trunk)
         for (i, s) in [Float(-1), 1].enumerated() { let o = SCNNode(); put(grown.paws[i], fur, o); put(hide(leg(s), inLeg(s)) { _ in CREAM }, skin, o); paws.append(o); scene.rootNode.addChildNode(o) }
-        desk.wear(0xcdb9a6, 0xfff8ee, 0xecc0b8, 0x8a5f4e); scene.rootNode.addChildNode(desk.group)
+        desk.wear(0xcdb9a6, 0xfff8ee, 0xecc0b8); scene.rootNode.addChildNode(desk.group)
         put(growHead(), fur, face)
         put(hide(head, .zero) { q in q.z > 0.05 && abs(q.x) < mask(q.y) + 0.01 ? lerp(WHITE, PINK, snout(q) * 0.85) : eyeward(q) < 0.20 ? GREY : q.y > 0.30 && q.z > 0 ? TAUPE : lerp(lerp(DEEP, TAUPE, 0.4), CREAM, smooth(-0.35, -0.55, q.y)) }, skin, face)
         for e in ears { put(sheet(12, 24) { u, v in let s = u * 2 - 1, a = ear(e, 1 - v, s); return (a.p, unit(a.front - a.side * (s * 0.8)), INNER * (0.45 + 0.4 * abs(s))) }, skin, face) }

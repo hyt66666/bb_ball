@@ -179,7 +179,7 @@ export class Puff {
     this.scene.add(this.shade, this.fluff, ...this.paws, this.desk.group)
   }
 
-  wear(i) { for (const k of ['top', 'low', 'dark', 'tip', 'blush']) this.look[k].value.set(skins[i][k]); this.desk.wear(skins[i].low, 0xfffaf2, skins[i].blush, skins[i].dark) }
+  wear(i) { for (const k of ['top', 'low', 'dark', 'tip', 'blush']) this.look[k].value.set(skins[i][k]); this.desk.wear(skins[i].low, 0xfffaf2, skins[i].blush) }
 
   /// t 是几秒了；look 是鼠标在哪个方向（x 右 y 上，越远越接近 1）；wink 是左右眼有没有被点；still 是不要动。
   set(t, look, wink, still = false) {

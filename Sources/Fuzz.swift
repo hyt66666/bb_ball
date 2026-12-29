@@ -295,7 +295,7 @@ final class Puff: Doll, @unchecked Sendable {
         guard i != worn else { return }
         worn = i; let k = Skin.all[i]
         for (n, c) in [("top", k.top), ("low", k.low), ("dark", k.dark), ("tip", k.tip), ("blush", k.blush)] { hair.setValue(linear(c), forKey: n); core.setValue(linear(c), forKey: n) }
-        desk.wear(k.low, 0xfffaf2, k.blush, k.dark)
+        desk.wear(k.low, 0xfffaf2, k.blush)
     }
 
     func set(_ t: Double, look: SIMD2<Double>, wink: [Bool], still: Bool) {
