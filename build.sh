@@ -33,7 +33,10 @@ for s in 16 32 128 256 512; do
   sips -z $((s * 2)) $((s * 2)) "$TMP/icon.png" --out "$TMP/icon.iconset/icon_${s}x${s}@2x.png" >/dev/null
 done
 iconutil -c icns "$TMP/icon.iconset" -o "$APP/Contents/Resources/icon.icns"
-codesign --force --sign - "$APP"
+# 有自己的签名证书（swift local-sign.swift 建的）就用它，重装后「输入监控」权限还在；没有就临时签一个
+ID="BB Ball Local Signing"
+security find-certificate -c "$ID" >/dev/null 2>&1 || ID=-
+codesign --force --sign "$ID" "$APP"
 DEST="${1:-$HOME/Applications}"
 mkdir -p "$DEST"; rm -rf "$DEST/BB Ball.app"; cp -R "$APP" "$DEST/"
 echo "装好了：$DEST/BB Ball.app"
