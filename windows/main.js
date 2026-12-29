@@ -5,18 +5,19 @@ const {app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, screen} = require('
 const fs = require('fs'), path = require('path')
 
 const names = ['雾蓝', '奶白', '樱粉', '长毛兔']                   // 和 puff.js 里的 skins 对着
+const inks = ['跟着毛色', '黑', '白', '红', '橙', '黄', '绿', '蓝', '紫'], sizes = ['小', '中', '大', '特大']   // 打字时蹦出来的字，和 puff.js 里的对着
 // 窗口多大，身子的圆心（从左上角量）和半径；兔子比毛球大一圈
 const BALL = {w: 124, h: 112, x: 53, y: 60, r: 44}, RABBIT = {w: 256, h: 216, x: 118, y: 118, r: 84}, shape = (skin = saved.skin) => skin === 3 ? RABBIT : BALL
 // 跟着打字时窗口往外多留一圈：上面给蹦出来的字，下面给小键盘。记住的位置不算这一圈
 const NONE = {l: 0, t: 0, r: 0, b: 0}, pad = () => !saved.type ? NONE : saved.skin === 3 ? {l: 0, t: 10, r: 0, b: 26} : {l: 12, t: 40, r: 4, b: 22}
 const file = path.join(app.getPath('userData'), 'settings.json')
-let saved = {on: true, skin: 0, type: false}, win, tray, grab, solid = false, last = '', at = {x: 0, y: 0}
+let saved = {on: true, skin: 0, type: false, ink: 0, size: 1}, win, tray, grab, solid = false, last = '', at = {x: 0, y: 0}
 const winked = [0, 0]
 
 function load() {
   try {
     const s = JSON.parse(fs.readFileSync(file, 'utf8'))
-    saved = {on: s.on !== false, skin: names[s.skin] ? s.skin : 0, type: s.type === true, ...(Number.isFinite(s.x) && Number.isFinite(s.y) ? {x: s.x, y: s.y} : {})}
+    saved = {on: s.on !== false, skin: names[s.skin] ? s.skin : 0, type: s.type === true, ink: inks[s.ink] ? s.ink : 0, size: sizes[s.size] ? s.size : 1, ...(Number.isFinite(s.x) && Number.isFinite(s.y) ? {x: s.x, y: s.y} : {})}
   } catch {}   // 第一次开，或者文件坏了，就用默认的
 }
 function save(s) {
@@ -61,7 +62,7 @@ function tick() {
 }
 
 function tell(s) {
-  const all = {on: saved.on, skin: saved.skin, pad: pad(), look: [0, 0], wink: [false, false], ...s}, text = JSON.stringify(all)
+  const all = {on: saved.on, skin: saved.skin, ink: saved.ink, size: saved.size, pad: pad(), look: [0, 0], wink: [false, false], ...s}, text = JSON.stringify(all)
   if (text !== last) { last = text; win.webContents.send('state', all) }
 }
 
@@ -86,11 +87,14 @@ function follow(type) {
   keys?.rest(); move(at); tell({}); menus()
 }
 
+/// 一项里选一个的小菜单。
+const pick = (label, all, key) => ({label, submenu: all.map((label, i) => ({label, type: 'radio', checked: saved[key] === i, click: () => { save({[key]: i}); tell({}); menus() }}))})
+const letters = () => [pick('字的颜色', inks, 'ink'), pick('字的大小', sizes, 'size')]
 const colors = () => ({label: '换样子', submenu: names.map((label, skin) => ({label, type: 'radio', checked: saved.skin === skin, click: () => wear(skin)}))})
 const typing = () => ({label: '跟着打字', type: 'checkbox', checked: saved.type, click: () => follow(!saved.type)})
 function menus() {
   tray.setContextMenu(Menu.buildFromTemplate([
-    {label: '放在桌面上', type: 'checkbox', checked: saved.on, click: () => show(!saved.on)}, colors(), typing(), {type: 'separator'}, {label: '退出', click: () => app.quit()},
+    {label: '放在桌面上', type: 'checkbox', checked: saved.on, click: () => show(!saved.on)}, colors(), typing(), ...letters(), {type: 'separator'}, {label: '退出', click: () => app.quit()},
   ]))
 }
 
@@ -115,7 +119,7 @@ else {
     menus()
     ipcMain.on('grab', () => { const m = screen.getCursorScreenPoint(); grab = {x: m.x - at.x, y: m.y - at.y} })
     ipcMain.on('drop', () => { if (grab) { grab = undefined; save(at) } })
-    ipcMain.on('menu', () => Menu.buildFromTemplate([colors(), typing(), {label: '收起来', click: () => show(false)}, {type: 'separator'}, {label: '退出', click: () => app.quit()}]).popup({window: win}))
+    ipcMain.on('menu', () => Menu.buildFromTemplate([colors(), typing(), ...letters(), {label: '收起来', click: () => show(false)}, {type: 'separator'}, {label: '退出', click: () => app.quit()}]).popup({window: win}))
     win.webContents.on('did-finish-load', () => { last = ''; show(saved.on); follow(saved.type); clearInterval(app.tick); app.tick = setInterval(tick, 33) })
     win.loadFile('index.html')
     for (const k of ['display-removed', 'display-metrics-changed']) screen.on(k, () => { if (!grab) move(home()) })

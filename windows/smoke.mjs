@@ -113,7 +113,7 @@ try {
   await until(() => child.exitCode !== null, 15000)
 
   // 跟着打字：窗口往外多留一圈，身子不挪
-  fs.writeFileSync(prefs, JSON.stringify({on: true, skin: 0, x: 200, y: 200, type: true}))
+  fs.writeFileSync(prefs, JSON.stringify({on: true, skin: 0, x: 200, y: 200, type: true, ink: 3, size: 2}))
   child = start(); app = await connect(); await until(async () => (await now()).frames > 5, 30000); await sleep(800)
   const y = await box(); check('跟着打字，窗口多留一圈', y.w === 140 && y.h === 174 && near(y.x, 188) && near(y.y, 160), JSON.stringify(y))
   if (win) {
@@ -133,6 +133,7 @@ try {
   }
   for (const k of ['h', 'i']) await app.run(`check.type({key: '${k}', text: '${k}'})`)
   await sleep(150); check('字蹦出来了', await app.run('document.querySelectorAll(".pop").length') >= 2)
+  const look = await app.run('(s => s.color + " " + s.fontSize)(getComputedStyle(document.querySelector(".pop")))'); check('字的颜色和大小按选的来', look === 'rgb(229, 56, 59) 26px', look)
   png('typing-page.png', (await app.send('Page.captureScreenshot', {format: 'png'})).result.data)
   await sleep(1500); check('飘完就没了', await app.run('document.querySelectorAll(".pop").length') === 0)
   await quit()

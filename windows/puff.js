@@ -11,7 +11,7 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 
 /// 毛色。顶上、底下、背光面、毛尖、腮红各一个颜色，球才有体积。
 export const skins = [
-  {name: '雾蓝', top: 0xd3e3ff, low: 0x8da6ee, dark: 0x3b4292, tip: 0xf4f8ff, blush: 0xb99cf5, pop: 0x5b7ff0},
+  {name: '雾蓝', top: 0xd3e3ff, low: 0x8da6ee, dark: 0x3b4292, tip: 0xf4f8ff, blush: 0xb99cf5, pop: 0x3d63f2},
   {name: '奶白', top: 0xfff4e6, low: 0xe6c9b4, dark: 0x80594f, tip: 0xffffff, blush: 0xf59a8c, pop: 0xd07a52},
   {name: '樱粉', top: 0xffdce8, low: 0xf48db2, dark: 0x8c2f69, tip: 0xfff3f7, blush: 0xff6f9c, pop: 0xee4f86},
   {name: '长毛兔', rabbit: true, pop: 0xe56a62},
@@ -259,7 +259,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)')
 const made = {}
 /// 毛球和兔子各长一次毛，用到才长。
 const puffFor = skin => { const k = !!skins[skin].rabbit, p = made[k] ??= k ? new Rabbit({iris: glass, shade: shadow}) : new Puff(); p.wear(skin); return p }
-let now = {on: true, skin: 0, look: [0, 0], wink: [false, false], pad: {l: 0, t: 0, r: 0, b: 0}}, frames = 0, size = ''
+let now = {on: true, skin: 0, ink: 0, size: 1, look: [0, 0], wink: [false, false], pad: {l: 0, t: 0, r: 0, b: 0}}, frames = 0, size = ''
 
 function draw() {
   if (!now.on) return
@@ -273,8 +273,11 @@ function draw() {
 }
 window.pet?.state(s => { now = s })
 
-/// 打了一个字：键盘上敲一下，头顶蹦出来一个。左边的键从左边蹦，右边的从右边。颜色不深不浅，白的黑的背景上都看得清。
-/// 字没有底，叠在一起就糊了，所以分几条道，挑离那个键最近、刚才没人用过的；都用过就用最早用的。长的（像 Ctrl+C）小一号，占三条。
+/// 打了一个字：键盘上敲一下，头顶蹦出来一个。左边的键从左边蹦，右边的从右边。
+/// 字能选的颜色和大小，和 main.js 里的名字对着；第一个是跟着毛色。边上描一圈细的反色，什么背景上都看得清。
+const inks = [null, 0x26262b, 0xffffff, 0xe5383b, 0xf5852a, 0xf7c325, 0x2fa84f, 0x2f6df6, 0x8b4fe0], sizes = [15, 20, 26, 32]
+const bright = c => (c >> 16) * 0.299 + (c >> 8 & 255) * 0.587 + (c & 255) * 0.114 > 150
+/// 字没有底，叠在一起就糊了，所以分几条道，挑离那个键最近、刚才没人用过的；都用过就用最早用的，旧字还没飘开、会撞上的就顶掉。长的（像 Ctrl+C）小一号，占三条。
 const lanes = []; let nth = 0
 function lane(want, n, r, t) {
   const last = i => { let m = -99; for (let k = i - r; k <= i + r; k++) m = Math.max(m, lanes[k] ?? -99); return m }
@@ -285,10 +288,10 @@ function lane(want, n, r, t) {
 }
 function type({key, text}) {
   const t = performance.now() / 1000; tap(key, t)
-  const [x, y, n, rise] = skins[now.skin].rabbit ? [82, 50, 7, -34] : [53, 14, 5, -30], o = document.createElement('span'), all = document.querySelectorAll('.pop'), r = [...text].length > 1 ? 1 : 0, mid = (n - 1) / 2
-  if (all.length > 14) all[0].remove()
-  o.className = r ? 'pop long' : 'pop'; o.textContent = text
-  o.style.cssText = `left: ${now.pad.l + x + (lane(mid + side(key) * mid, n, r, t) - mid) * 22}px; top: ${now.pad.t + y + [0, -5, 3][nth++ % 3]}px; --rise: ${rise}px; --ink: #${skins[now.skin].pop.toString(16).padStart(6, '0')}`
+  const [x, y, far, rise] = skins[now.skin].rabbit ? [82, 50, 66, -34] : [53, 14, 44, -30], px = sizes[now.size], step = px * 1.1, n = Math.floor(far * 2 / step) + 1, ink = inks[now.ink] ?? skins[now.skin].pop, o = document.createElement('span'), all = document.querySelectorAll('.pop'), r = [...text].length > 1 ? 1 : 0, mid = (n - 1) / 2, at = lane(mid + side(key) * mid, n, r, t)
+  for (const p of all) if (t - p.born < Math.max(px, p.px) / 55 && Math.abs(p.at - at) <= p.reach + r) p.remove()
+  Object.assign(o, {className: 'pop', textContent: text, born: t, px, at, reach: r})
+  o.style.cssText = `left: ${now.pad.l + x + (at - mid) * step}px; top: ${now.pad.t + y + [0, -5, 3][nth++ % 3]}px; --rise: ${rise}px; --ink: #${ink.toString(16).padStart(6, '0')}; --rim: ${bright(ink) ? '#000b' : '#fff'}; font-size: ${r ? px * 0.75 : px}px`
   o.onanimationend = () => o.remove(); document.body.append(o)
 }
 window.pet?.key(type)

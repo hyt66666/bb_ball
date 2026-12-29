@@ -10,6 +10,9 @@ final class Pet: NSObject, ObservableObject {
     @AppStorage("petSkin") var skin = 0 { didSet { objectWillChange.send(); fit(from: oldValue) } }
 
     @AppStorage("petType") var type = false { didSet { objectWillChange.send(); follow() } }
+    /// 字的颜色、大小，是 Ink 里的第几个。
+    @AppStorage("petInk") var ink = 0 { didSet { objectWillChange.send() } }
+    @AppStorage("petSize") var size = 1 { didSet { objectWillChange.send() } }
     /// 头顶上正飘着的字。
     @Published private(set) var pops: [Pop] = []
     private var count = 0, beat = 0
@@ -47,7 +50,8 @@ final class Pet: NSObject, ObservableObject {
         guard on, type else { return }
         let t = Date().timeIntervalSinceReferenceDate
         Taps.tap(key, t); count += 1
-        pops = pops.suffix(13) + [Pop(id: count, key: key, text: text, skin: Skin.at(skin), born: t)]
+        let new = Pop(id: count, key: key, text: text, skin: Skin.at(skin), born: t, ink: ink, size: size)
+        pops = pops.filter { !new.bumps($0) } + [new]
         DispatchQueue.main.asyncAfter(deadline: .now() + Pop.life + 0.05) { [id = count] in self.pops.removeAll { $0.id == id } }
     }
 
@@ -150,6 +154,8 @@ struct TypeSwitch: View {
     var body: some View {
         Toggle("跟着打字", isOn: Binding(get: { pet.type }, set: { pet.type = $0 }))
         if pet.type, !Keys.allowed { Button("还差一步：允许它看键盘…") { Keys.settings() } }
+        Picker("字的颜色", selection: Binding(get: { pet.ink }, set: { pet.ink = $0 })) { ForEach(Ink.all.indices, id: \.self) { Text(Ink.all[$0].name).tag($0) } }
+        Picker("字的大小", selection: Binding(get: { pet.size }, set: { pet.size = $0 })) { ForEach(Ink.sizes.indices, id: \.self) { Text(Ink.sizes[$0].name).tag($0) } }
     }
 }
 

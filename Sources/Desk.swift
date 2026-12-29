@@ -109,17 +109,27 @@ final class Desk {
 
 // MARK: - 蹦出来的字
 
+/// 字能选的颜色和大小；颜色的第一个是跟着毛色。
+enum Ink {
+    static let all: [(name: String, color: Int?)] = [("跟着毛色", nil), ("黑", 0x26262b), ("白", 0xffffff), ("红", 0xe5383b), ("橙", 0xf5852a), ("黄", 0xf7c325), ("绿", 0x2fa84f), ("蓝", 0x2f6df6), ("紫", 0x8b4fe0)]
+    static let sizes: [(name: String, px: Double)] = [("小", 15), ("中", 20), ("大", 26), ("特大", 32)]
+    static func bright(_ c: Int) -> Bool { Double(c >> 16) * 0.299 + Double(c >> 8 & 255) * 0.587 + Double(c & 255) * 0.114 > 150 }
+}
+
 /// 从头顶蹦出来，飘上去，淡掉。左边的键从左边蹦，右边的从右边。x、y 从左上角量，不算多留的那一圈。
 struct Pop: Identifiable {
     static let life = 1.05
-    let id: Int, text: String, x, y, rise: Double, ink: Int, born: Double
+    let id: Int, text: String, x, y, rise, px, big: Double, ink: Int, born: Double, at, reach: Int
 
-    @MainActor init(id: Int, key: String, text: String, skin: Skin, born: Double) {
-        let n = skin.rabbit ? 7 : 5, mid = Double(n - 1) / 2
-        self.id = id; self.text = text; self.born = born; ink = skin.pop; rise = skin.rabbit ? -34 : -30
-        x = (skin.rabbit ? 82 : 53) + (Double(Pop.lane(mid + Taps.side(key) * mid, n, text.count > 1 ? 1 : 0, born)) - mid) * 22; y = (skin.rabbit ? 50 : 14) + [0, -5, 3][id % 3]
+    @MainActor init(id: Int, key: String, text: String, skin: Skin, born: Double, ink pick: Int = 0, size: Int = 1) {
+        big = Ink.sizes[min(max(size, 0), Ink.sizes.count - 1)].px
+        let step = big * 1.1, n = Int((skin.rabbit ? 132 : 88) / step) + 1, mid = Double(n - 1) / 2, long = text.count > 1
+        reach = long ? 1 : 0; at = Pop.lane(mid + Taps.side(key) * mid, n, reach, born)
+        self.id = id; self.text = text; self.born = born; ink = Ink.all[min(max(pick, 0), Ink.all.count - 1)].color ?? skin.pop; px = long ? big * 0.75 : big; rise = skin.rabbit ? -34 : -30
+        x = (skin.rabbit ? 82 : 53) + (Double(at) - mid) * step; y = (skin.rabbit ? 50 : 14) + [0, -5, 3][id % 3]
     }
-    /// 字没有底，叠在一起就糊了，所以分几条道，挑离那个键最近、刚才没人用过的；都用过就用最早用的。长的（像 ⌘C）小一号，占三条。
+    /// 字没有底，叠在一起就糊了，所以分几条道，挑离那个键最近、刚才没人用过的；都用过就用最早用的，旧字还没飘开、会撞上的就顶掉。长的（像 ⌘C）小一号，占三条。
+    func bumps(_ old: Pop) -> Bool { born - old.born < big / 55 && abs(at - old.at) <= reach + old.reach }
     @MainActor private static var lanes: [Int: Double] = [:]
     @MainActor private static func lane(_ want: Double, _ n: Int, _ r: Int, _ t: Double) -> Int {
         lanes = lanes.filter { $0.value < t }
@@ -136,16 +146,16 @@ struct Pop: Identifiable {
         func go(_ a: Double, _ b: Double, _ x: Double, _ y: Double) -> Double { let k = clamp((u - a) / (b - a)); return x + (y - x) * k * k * (3 - 2 * k) }
         if u < 0.14 { return (go(0, 0.14, 0.3, 1.18), go(0, 0.14, 12, -3), go(0, 0.14, 0, 1)) }
         if u < 0.26 { return (go(0.14, 0.26, 1.18, 1), go(0.14, 0.26, -3, -5), 1) }
-        return (go(0.26, 1, 1, 0.92), go(0.26, 1, -5, rise), u < 0.65 ? 1 : go(0.65, 1, 1, 0))
+        let k = 1 - clamp((u - 0.26) / 0.74); return (go(0.26, 1, 1, 0.92), rise + (-5 - rise) * k * k, u < 0.65 ? 1 : go(0.65, 1, 1, 0))
     }
 }
 
 struct PopView: View {
     let pop: Pop, now: Double, still: Bool
     var body: some View {
-        let p = pop.pose(now, still: still)
-        Text(pop.text).font(.system(size: pop.text.count > 1 ? 15 : 20, weight: .heavy, design: .rounded)).foregroundStyle(Color(nsColor: rgb(pop.ink))).fixedSize()
-            .shadow(color: .black.opacity(0.27), radius: 0.8, y: 1)
+        let p = pop.pose(now, still: still), rim = Ink.bright(pop.ink) ? Color.black.opacity(0.75) : .white   // 边上描一圈细的反色，什么背景上都看得清
+        Text(pop.text).font(.system(size: pop.px, weight: .heavy, design: .rounded)).foregroundStyle(Color(nsColor: rgb(pop.ink))).fixedSize()
+            .shadow(color: rim, radius: 0.5).shadow(color: rim, radius: 0.7).shadow(color: .black.opacity(0.3), radius: 1.2, y: 1)
             .scaleEffect(p.size).opacity(p.show).offset(y: p.dy)
     }
 }
