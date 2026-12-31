@@ -410,12 +410,13 @@ final class Rabbit: Doll, @unchecked Sendable {
         trunk.scale = SCNVector3(1 + breath * 0.006, 1 + breath * 0.010, 1 + breath * 0.006)
         face.position = SCNVector3(Double(HEAD.x) + turn.x * 0.06, Double(HEAD.y) + breath * 0.010 + turn.y * 0.03, Double(HEAD.z))
         face.eulerAngles = SCNVector3(-turn.y * (turn.y > 0 ? 0.32 : 0.16) - 0.14, turn.x * 0.52 + 0.10, roll - 0.11 - turn.x * 0.05)
-        // 被摸：头往手那边拱，耳朵一下一下抖；困了：仰头打个哈欠，再把头埋低
+        // 被摸：头往手那边拱，耳朵隔一阵抖一下；困了：仰头打个哈欠，再把头埋低
         face.position.x += CGFloat(side.x * 0.05); face.position.y += CGFloat(m.pat * 0.03 - m.doze * 0.07 + m.yawn * 0.03 + start * 0.05)
         face.eulerAngles.x += CGFloat(m.doze * 0.17 - m.yawn * 0.20 - (m.pat * 0.05 + side.y * 0.07))
         for (i, o) in flaps.enumerated() {
-            let u = (s + Double(i) * 0.55).truncatingRemainder(dividingBy: 1.3) / 0.32, flick = u < 1 && !still ? sin(u * .pi * 4) * sin(u * .pi) * 0.16 * m.pat : 0
-            o.eulerAngles.z = CGFloat((i == 1 ? -1 : 1) * (flick + m.doze * 0.05 - start * 0.10))
+            let v = still || m.pat == 0 ? .zero : Ears.twitch(i, s)
+            o.eulerAngles.x = CGFloat(v.y * m.pat)
+            o.eulerAngles.z = CGFloat((i == 1 ? -1 : 1) * (v.x * m.pat + m.doze * 0.05 - start * 0.10))
         }
         // 打字：两只前脚缩进胸口的毛里，换成两条胳膊朝键盘伸出去，轮着敲
         desk.set(t); face.position.y -= CGFloat(desk.nod(t) * 0.022)

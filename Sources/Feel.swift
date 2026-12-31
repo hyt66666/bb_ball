@@ -39,6 +39,32 @@ struct Feel {
     }
 }
 
+/// 被摸时耳朵怎么动。
+enum Ears {
+    /// 同样的数进去，同样的 0…1 出来，前后看不出规律。
+    private static func luck(_ n: Int, _ k: Int) -> Double {
+        var h = (UInt32(truncatingIfNeeded: n) &* 0x9e3779b1) ^ (UInt32(k + 1) &* 0x85ebca6b)
+        h = (h ^ h >> 16) &* 0x45d9f3b; h = (h ^ h >> 16) &* 0x45d9f3b; return Double(h ^ h >> 16) / 4294967296
+    }
+    /// 一只耳朵自己抖的：两只各走各的，隔多久、多大劲、一下还是连着两下都不一定；猛地一弹，再晃几下停住。
+    /// 两串长短不一的叠在一起，间隔才散得开。
+    private static func jerk(_ i: Int, _ t: Double) -> SIMD2<Double> { once(3.3 + Double(i) * 0.7, i * 32, t) + once(4.9 + Double(i) * 0.7, i * 32 + 16, t) }
+    private static func once(_ slot: Double, _ seed: Int, _ t: Double) -> SIMD2<Double> {
+        let n = Int((t / slot).rounded(.down)), r = { (k: Int) in luck(n, seed + k) }
+        func hit(_ x: Double, _ power: Double, _ beat: Double, _ fade: Double) -> Double { x < 0 ? 0 : sin(x / beat * .pi * 2) * exp(-x / fade) * power }
+        if r(0) > 0.72 { return .zero }
+        let x = t - Double(n) * slot - r(1) * (slot - 1.1), power = 0.12 + r(2) * r(2) * 0.26, beat = 0.22 + r(3) * 0.14, fade = 0.09 + r(4) * 0.09
+        let v = hit(x, power, beat, fade) + (r(5) < 0.35 ? hit(x - 0.16 - r(6) * 0.22, power * (0.4 + r(7) * 0.5), beat, fade) : 0)
+        return SIMD2(v, v * (r(8) * 1.4 - 0.7))
+    }
+    /// 第 i 只转多少：往外、往前。慢慢地飘一点，隔一阵抖一下，另一只抖的时候也被带着动一点。
+    static func twitch(_ i: Int, _ t: Double) -> SIMD2<Double> {
+        let a = jerk(i, t), b = jerk(1 - i, t - 0.05), k = Double(i)
+        func slow(_ p: Double, _ q: Double, _ s: Double) -> Double { sin(t * p + k * 2.1 + s) * 0.6 + sin(t * q + k * 4.7 + s) * 0.4 }
+        return a + b * 0.22 + SIMD2(slow(0.83, 1.94, 0) * 0.035, slow(0.61, 1.47, 1.3) * 0.04)
+    }
+}
+
 /// 鼠标是不是在它身上来回蹭：蹭过的路攒起来，停下来慢慢散掉。直直穿过去最多攒到 2，不算摸。
 struct Rub {
     private var sum = 0.0, last: SIMD2<Double>?, was = 0.0

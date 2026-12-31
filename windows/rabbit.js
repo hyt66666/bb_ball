@@ -1,6 +1,6 @@
 // 长毛兔（安哥拉那种）：有头有身子，长毛一根根按重力垂下来，贴着脸滑过去，成绺。和 Mac 版 Sources/Rabbit.swift 是同一套，要一起改。
 
-import {CALM} from './feel.js'
+import {CALM, twitch} from './feel.js'
 import * as THREE from './node_modules/three/build/three.module.js'
 import {Desk} from './desk.js'
 import {pack, Run} from './pack.js'
@@ -389,10 +389,10 @@ export class Rabbit {
     this.head.position.set(HEAD[0] + this.turn[0] * 0.06, HEAD[1] + breath * 0.010 + this.turn[1] * 0.03, HEAD[2])
     this.head.rotation.set(-this.turn[1] * (this.turn[1] > 0 ? 0.32 : 0.16) - 0.14,   // 低头少低一点，不然只看得见头顶
        this.turn[0] * 0.52 + 0.10, roll - 0.11 - this.turn[0] * 0.05)
-    // 被摸：头往手那边拱，耳朵一下一下抖；困了：仰头打个哈欠，再把头埋低
+    // 被摸：头往手那边拱，耳朵隔一阵抖一下；困了：仰头打个哈欠，再把头埋低
     this.head.position.x += side[0] * 0.05; this.head.position.y += pat * 0.03 - doze * 0.07 + yawn * 0.03 + start * 0.05
     this.head.rotation.x += doze * 0.17 - yawn * 0.20 - (pat * 0.05 + side[1] * 0.07)
-    this.ears.forEach((o, i) => { const u = (s + i * 0.55) % 1.3 / 0.32; o.rotation.z = (i ? -1 : 1) * ((u < 1 && !still ? Math.sin(u * Math.PI * 4) * Math.sin(u * Math.PI) * 0.16 * pat : 0) + doze * 0.05 - start * 0.10) })
+    this.ears.forEach((o, i) => { const [out, fore] = still || !pat ? [0, 0] : twitch(i, s); o.rotation.x = fore * pat; o.rotation.z = (i ? -1 : 1) * (out * pat + doze * 0.05 - start * 0.10) })
     // 打字：两只前脚缩进胸口的毛里，换成两条胳膊朝键盘伸出去，轮着敲
     this.desk.set(t)
     for (const i of [0, 1]) {
