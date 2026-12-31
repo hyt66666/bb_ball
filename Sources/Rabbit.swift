@@ -116,7 +116,7 @@ private func nearest(_ at: [V3], _ d: V3, _ span: Int) -> Int {
     return best
 }
 
-private func growHead() -> SCNGeometry {
+private func growHead() -> (face: SCNGeometry, flaps: [SCNGeometry]) {
     var r = Dice(), coat = Coat()
     let count = 64000, locks = 700
     struct Plan { let root, n: V3; let long, top, out: Float; let comb: V3; let puff, beard: Float }
@@ -214,8 +214,9 @@ private func growHead() -> SCNGeometry {
         }
     }
     // 耳朵：背面一层，边上长穗子垂下来，里面斜着几缕细毛
-    for (which, e) in ears.enumerated() {
-        r = Dice(); for _ in 0..<which { _ = r.roll() }
+    // 两只耳朵各是一把，能单独抖
+    let flaps = ears.enumerated().map { which, e -> SCNGeometry in
+        var coat = Coat(); r = Dice(); for _ in 0..<which { _ = r.roll() }
         for j in 0..<150 {
             let rim = j % 5 > 0, t = rim ? 0.12 + 0.88 * pow(r.roll(), 0.75) : r.roll(), s: Float = rim ? (r.roll() < 0.5 ? -1 : 1) : r.roll() * 1.8 - 0.9, tone = r.roll(), a = ear(e, t, s), up = rim && a.side.y * s > 0.15
             let d0 = unit(a.side * (s * (up ? 1.0 : 0.75)) + a.along * (up ? 1.1 : 0.75) + a.front * (rim ? (up ? -0.8 : -0.05) : -0.9))
@@ -237,8 +238,9 @@ private func growHead() -> SCNGeometry {
             let t = r.roll(), s = r.roll() * 1.9 - 0.95, a = ear(e, t, s), d = unit(a.along + a.front * 0.5 + r.wild(0.6)), rim = abs(s)
             coat.strand(fall(a.p + a.front * 0.004, d, 0.05 + r.roll() * 0.05, steps: 2, drop: 0.05).pts, [a.front], wide: 0.0065, color: lerp(INNER, DEEP, r.roll() * 0.25 + rim * rim * rim * 0.4), ao: mix(0.42, 0.95, rim * rim), loose: 0.05)
         }
+        return coat.mesh()
     }
-    return coat.mesh()
+    return (coat.mesh(), flaps)
 }
 
 private func growBody() -> (trunk: SCNGeometry, paws: [SCNGeometry]) {
@@ -360,7 +362,7 @@ final class Rabbit: Doll, @unchecked Sendable {
     let scene = SCNScene(), camera = SCNNode()
     private let trunk = SCNNode(), face = SCNNode(), fur = furry(), iris = glass(0.18)
     private let desk = Desk(V3(HEAD.x, -1.05, 1.42), wide: 1.62, tilt: 0.18)
-    private var paws: [SCNNode] = [], arms: [SCNNode] = [], lids: [SCNNode] = [], close = [lid, lid]
+    private var paws: [SCNNode] = [], arms: [SCNNode] = [], lids: [SCNNode] = [], flaps: [SCNNode] = [], close = [lid, lid]
     private var eyes = SIMD2<Double>.zero, turn = SIMD2<Double>.zero, lag = 0.0, was = (roll: 0.0, t: 0.0)
 
     init() {
@@ -372,9 +374,10 @@ final class Rabbit: Doll, @unchecked Sendable {
         let sleeve = growArm(), tube = sheet(28, 40) { u, v in let a = arm(0.05 + v * 0.914, u * 2 * .pi); return (a.p - a.n * 0.012, a.n, CREAM) }
         for _ in 0..<2 { let o = SCNNode(); put(sleeve, fur, o); put(tube, skin, o); o.isHidden = true; arms.append(o); scene.rootNode.addChildNode(o) }
         desk.wear(0xcdb9a6, 0xfff8ee, 0xecc0b8); scene.rootNode.addChildNode(desk.group)
-        put(growHead(), fur, face)
+        let top = growHead(); put(top.face, fur, face)
         put(hide(head, .zero) { q in q.z > 0.05 && abs(q.x) < mask(q.y) + 0.01 ? lerp(WHITE, PINK, snout(q) * 0.85) : eyeward(q) < 0.20 ? GREY : q.y > 0.30 && q.z > 0 ? TAUPE : lerp(lerp(DEEP, TAUPE, 0.4), CREAM, smooth(-0.35, -0.55, q.y)) }, skin, face)
-        for e in ears { put(sheet(12, 24) { u, v in let s = u * 2 - 1, a = ear(e, 1 - v, s); return (a.p, unit(a.front - a.side * (s * 0.8)), INNER * (0.45 + 0.4 * abs(s))) }, skin, face) }
+        for (i, e) in ears.enumerated() { let o = SCNNode(); o.simdPivot.columns.3 = SIMD4(e[0], 1); o.simdPosition = e[0]; face.addChildNode(o); flaps.append(o); put(top.flaps[i], fur, o)   // 绕着耳朵根转
+            put(sheet(12, 24) { u, v in let s = u * 2 - 1, a = ear(e, 1 - v, s); return (a.p, unit(a.front - a.side * (s * 0.8)), INNER * (0.45 + 0.4 * abs(s))) }, skin, o) }
         // 眼睛：近乎黑的珠子，上下两片深灰眼皮，边上一圈浅灰
         for s: Float in [-1, 1] {
             let at = V3(s * EYE.x, EYE.y, EYE.z), n = V3(s * AIM.x, AIM.y, AIM.z), o = SCNNode(), ball = SCNSphere(radius: 0.1382)
@@ -394,8 +397,9 @@ final class Rabbit: Doll, @unchecked Sendable {
 
     func wear(_ i: Int) {}
 
-    func set(_ t: Double, look: SIMD2<Double>, wink: [Bool], still: Bool) {
-        let s = still ? 1 : t, breath = sin(s * 1.7), roll = sin(s * 0.55) * 0.035, blink = s.truncatingRemainder(dividingBy: 5.3) < 0.16
+    func set(_ t: Double, look: SIMD2<Double>, wink: [Bool], still: Bool, mood m: Mood) {
+        let side = still ? .zero : m.side, start = still ? 0 : m.start, look = look * (1 - m.doze)
+        let s = still ? 1 : t, breath = sin(s * 1.7) * (1 - m.doze) + sin(s * 1.05) * 2.4 * m.doze, roll = sin(s * 0.55) * 0.035 * (1 - m.doze) - side.x * 0.13, blink = s.truncatingRemainder(dividingBy: 5.3) < 0.16
         let dt = min(max(t - was.t, 1 / 120), 0.2)
         eyes += (look - eyes) * min(1, dt * 14); turn += (look - turn) * min(1, dt * 4)
         // 头转得快，长毛就往反方向甩
@@ -406,6 +410,13 @@ final class Rabbit: Doll, @unchecked Sendable {
         trunk.scale = SCNVector3(1 + breath * 0.006, 1 + breath * 0.010, 1 + breath * 0.006)
         face.position = SCNVector3(Double(HEAD.x) + turn.x * 0.06, Double(HEAD.y) + breath * 0.010 + turn.y * 0.03, Double(HEAD.z))
         face.eulerAngles = SCNVector3(-turn.y * (turn.y > 0 ? 0.32 : 0.16) - 0.14, turn.x * 0.52 + 0.10, roll - 0.11 - turn.x * 0.05)
+        // 被摸：头往手那边拱，耳朵一下一下抖；困了：仰头打个哈欠，再把头埋低
+        face.position.x += CGFloat(side.x * 0.05); face.position.y += CGFloat(m.pat * 0.03 - m.doze * 0.07 + m.yawn * 0.03 + start * 0.05)
+        face.eulerAngles.x += CGFloat(m.doze * 0.17 - m.yawn * 0.20 - (m.pat * 0.05 + side.y * 0.07))
+        for (i, o) in flaps.enumerated() {
+            let u = (s + Double(i) * 0.55).truncatingRemainder(dividingBy: 1.3) / 0.32, flick = u < 1 && !still ? sin(u * .pi * 4) * sin(u * .pi) * 0.16 * m.pat : 0
+            o.eulerAngles.z = CGFloat((i == 1 ? -1 : 1) * (flick + m.doze * 0.05 - start * 0.10))
+        }
         // 打字：两只前脚缩进胸口的毛里，换成两条胳膊朝键盘伸出去，轮着敲
         desk.set(t); face.position.y -= CGFloat(desk.nod(t) * 0.022)
         for i in 0..<2 {
@@ -415,7 +426,8 @@ final class Rabbit: Doll, @unchecked Sendable {
             arms[i].isHidden = k <= 0.02; arms[i].simdPosition = to - way * PALM; arms[i].simdOrientation = simd_quatf(from: V3(0, 0, 1), to: way)
         }
         for i in 0..<2 {
-            close[i] += ((wink[i] || blink ? 0.95 : Self.lid - eyes.y * 0.22) - close[i]) * min(1, dt * 26)
+            let awake = wink[i] || blink ? 0.95 : Self.lid - eyes.y * 0.22, half = awake + (0.95 - awake) * max(m.doze, m.yawn), to = half + (max(half, 0.55) - half) * m.pat   // 摸着眯起来，睡着闭上
+            close[i] += (to - close[i]) * min(1, dt * 26)
             lids[i].eulerAngles.x = close[i]
         }
     }

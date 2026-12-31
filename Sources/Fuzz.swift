@@ -292,8 +292,9 @@ protocol Doll: AnyObject, Sendable {
     var scene: SCNScene { get }
     var camera: SCNNode { get }
     func wear(_ i: Int)
-    func set(_ t: Double, look: SIMD2<Double>, wink: [Bool], still: Bool)
+    func set(_ t: Double, look: SIMD2<Double>, wink: [Bool], still: Bool, mood: Mood)
 }
+extension Doll { func set(_ t: Double, look: SIMD2<Double>, wink: [Bool], still: Bool) { set(t, look: look, wink: wink, still: still, mood: Mood()) } }
 func sculpt(rabbit: Bool) -> any Doll { rabbit ? Rabbit() : Puff(Puff.sculpt()) }
 
 final class Puff: Doll, @unchecked Sendable {
@@ -310,7 +311,8 @@ final class Puff: Doll, @unchecked Sendable {
 
     let scene = SCNScene(), camera = SCNNode()
     private let fluff = SCNNode(), face = SCNNode(), shade = shadow()
-    private var open: [SCNNode] = [], smile: [SCNNode] = [], paws: [SCNNode] = []
+    private var open: [SCNNode] = [], smile: [SCNNode] = [], lips: [SCNNode] = [], paws: [SCNNode] = []
+    private let gape = SCNNode(geometry: SCNSphere(radius: 0.1))
     private let desk = Desk(V3(0.02, -1.02, 1.55), wide: 2.05, tilt: 0.42)
     private let hair = Fur.material(), iris = glass(), core = Fur.hide(), ink = SCNMaterial()
     private var worn = -1, lag = V3.zero, eyes = SIMD2<Double>.zero, turn = SIMD2<Double>.zero, was = (roll: 0.0, t: 0.0)
@@ -333,7 +335,9 @@ final class Puff: Doll, @unchecked Sendable {
             let m = put(p.arc, face, ink); stick(m, Fur.dir(s * 18, -5.5), 1.085); smile.append(m)
         }
         // 小嘴：两道小弧拼成 ω
-        for s: Float in [-1, 1] { let m = put(p.arc, face, ink); stick(m, Fur.dir(s * 3.1, -10.5), 1.085); m.simdScale = V3(0.48, -0.48, 0.62) }
+        for s: Float in [-1, 1] { let m = put(p.arc, face, ink); stick(m, Fur.dir(s * 3.1, -10.5), 1.085); m.simdScale = V3(0.48, -0.48, 0.62); lips.append(m) }
+        // 打哈欠张开的嘴
+        let deep = SCNMaterial(); deep.lightingModel = .constant; deep.diffuse.contents = rgb(0x5b1f2b); gape.geometry?.materials = [deep]; stick(gape, Fur.dir(0, -13.5), 1.06); gape.isHidden = true; face.addChildNode(gape)
         scene.rootNode.addChildNode(fluff)
         for _ in 0..<2 { let o = SCNNode(), b = SCNSphere(radius: 0.985); b.segmentCount = 32; _ = put(p.paw, o, hair); _ = put(b, o, core); o.isHidden = true; paws.append(o); scene.rootNode.addChildNode(o) }
         scene.rootNode.addChildNode(desk.group)
@@ -351,8 +355,13 @@ final class Puff: Doll, @unchecked Sendable {
     /// 毛长到原来的几倍、眼睛什么颜色。只有毛球能调，兔子就是那一只的样子。
     func groom(_ fur: Double, _ eye: Int?) { hair.setValue(Float(fur), forKey: "len"); stain(iris, eye) }
 
-    func set(_ t: Double, look: SIMD2<Double>, wink: [Bool], still: Bool) {
-        let p = Pose.at(still ? 1 : t)
+    func set(_ t: Double, look: SIMD2<Double>, wink: [Bool], still: Bool, mood m: Mood) {
+        let s = still ? 1 : t, side = still ? .zero : m.side, start = still ? 0 : m.start, look = look * (1 - m.doze)
+        var p = Pose.at(s)
+        // 睡着了喘得又慢又深，不滚了，塌下去一点；被摸就往手那边拱，舒服得直晃
+        p.squash = 1 + (p.squash - 1) * (1 - m.doze) + (sin(s * 1.05) * 0.028 - 0.035) * m.doze + m.yawn * 0.045 + start * 0.06 - m.pat * 0.02
+        p.yaw *= 1 - m.doze; p.pitch += -m.yawn * 0.13 + m.doze * 0.07 - side.y * 0.12
+        p.roll = p.roll * (1 - m.doze) - side.x * 0.15 + (still ? 0 : sin(t * 7.5) * 0.030 * m.pat)
         // 身子动，毛慢半拍：往反方向甩，再晃回来
         let dt = min(max(t - was.t, 1 / 120), 0.2), vr = Float((p.roll - was.roll) / dt)
         lag += (V3(simd_clamp(vr * 0.050, -0.20, 0.20), 0, 0) - lag) * Float(min(1, dt * 11)); was = (p.roll, t)
@@ -360,19 +369,21 @@ final class Puff: Doll, @unchecked Sendable {
         eyes += (look - eyes) * min(1, dt * 14); turn += (look - turn) * min(1, dt * 5)
         iris.setValue(CGPoint(x: eyes.x, y: eyes.y), forKey: "gaze")
         hair.setValue(SCNVector3(lag.x, lag.y, lag.z), forKey: "push")
-        let line = wink.map { $0 || p.shut }
-        hair.setValue(CGPoint(x: line[0] ? 0.25 : 1, y: line[1] ? 0.25 : 1), forKey: "socket")
+        let line = wink.map { $0 || p.shut || m.pat > 0.5 || m.yawn > 0.4 || m.doze > 0.5 }, pit = 0.25 * (1 - max(m.pat, m.yawn, m.doze))   // 眼窝：闭着就淡掉，闭得久的干脆没有
+        hair.setValue(CGPoint(x: line[0] ? pit : 1, y: line[1] ? pit : 1), forKey: "socket")
 
         let q = 1 + (1 - p.squash) * 0.62   // 压扁了就往两边摊，体积不变
         fluff.scale = SCNVector3(q, p.squash, q); fluff.position = SCNVector3(-p.roll * 1.1, -(1 - p.squash) * 1.08, 0); fluff.eulerAngles = SCNVector3(p.pitch - turn.y * 0.45, p.yaw + turn.x * 0.70, p.roll)
         for i in 0..<2 {
-            // 自己眨眼是一道往下弯的线，被点了抛媚眼是往上弯的
+            // 自己眨眼、睡着是一道往下弯的线，被点了抛媚眼、被摸舒服了是往上弯的
             open[i].isHidden = line[i]
             let yaw = Float(i == 0 ? -18 : 18) + Float(eyes.x) * 3.0, up = Float(eyes.y) * 2.5
             let d = Fur.dir(yaw, -3 + up); open[i].simdPosition = d; open[i].simdOrientation = simd_quatf(from: V3(0, 0, 1), to: d)
             let c = Fur.dir(yaw, -5.5 + up); smile[i].simdPosition = c * 1.085; smile[i].simdOrientation = simd_quatf(from: V3(0, 0, 1), to: c)
-            smile[i].isHidden = !line[i]; smile[i].simdScale = V3(1, p.shut && !wink[i] ? -0.5 : 1, 1)
+            smile[i].isHidden = !line[i]; smile[i].simdScale = V3(1, (p.shut || m.pat <= 0.5) && !wink[i] ? -0.5 : 1, 1)
         }
+        for n in lips { n.isHidden = m.yawn >= 0.15 }
+        gape.isHidden = m.yawn < 0.15; gape.simdScale = V3(Float(0.75 + m.yawn * 0.25), Float(max(m.yawn, 0.01) * 1.25), 0.45)
         // 打字：两只爪子从身子底下伸出来，轮着敲
         desk.set(t); fluff.position.y -= CGFloat(desk.nod(t) * 0.035)
         for (i, o) in paws.enumerated() {
@@ -390,7 +401,7 @@ private final class PuffStage: MTKView { override func hitTest(_ p: NSPoint) -> 
 
 /// 画布是自己的，不用 SCNView：它一定会把颜色再转一遍，毛边就发白。
 struct PuffView: NSViewRepresentable {
-    struct Now { var skin = 0, still = false, type = false, fur = 1.0, eye: Int? }
+    struct Now { var skin = 0, still = false, deep = false, type = false, fur = 1.0, eye: Int? }
     var now: Now
 
     func makeCoordinator() -> Driver { Driver() }
@@ -406,13 +417,14 @@ struct PuffView: NSViewRepresentable {
 
     func updateNSView(_ v: MTKView, context c: Context) {
         c.coordinator.now = now
-        c.coordinator.pace(v, now.still ? 4 : 24)
+        c.coordinator.pace(v, now.still ? 4 : now.deep ? 8 : 24)   // 睡熟了喘得慢，八次就够，省电
         c.coordinator.pick(rabbit: Skin.at(now.skin).rabbit)
     }
 
     @MainActor final class Driver: NSObject, MTKViewDelegate {
         let pen = SCNRenderer(device: gpu, options: nil)
         var now = Now()
+        private var feel = Feel()
         private lazy var queue = pen.device?.makeCommandQueue()
         private var made: [Bool: any Doll] = [:], shown: Bool?
         private var clock: Timer?, rate = 0.0
@@ -447,7 +459,7 @@ struct PuffView: NSViewRepresentable {
             if let shown, let d = made[shown] {
                 let t = Date().timeIntervalSinceReferenceDate
                 d.wear(min(max(now.skin, 0), Skin.all.count - 1))
-                d.set(t, look: now.still ? .zero : Gaze.at.withLock { $0 }, wink: Wink.now(t), still: now.still)
+                d.set(t, look: now.still ? .zero : Gaze.at.withLock { $0 }, wink: Wink.now(t), still: now.still, mood: feel.step(t, Care.at.withLock { $0 }))
                 (d as? Puff)?.groom(now.fur, now.eye); widen(d.camera, now.type, Skin.at(now.skin), now.fur)
                 pen.scene = d.scene; pen.pointOfView = d.camera
                 pen.render(atTime: CACurrentMediaTime(), viewport: CGRect(origin: .zero, size: v.drawableSize), commandBuffer: job, passDescriptor: pass)
@@ -467,12 +479,12 @@ struct PuffView: NSViewRepresentable {
 }
 
 /// 画一张静止的：做图标、做说明图用。
-@MainActor func snap(_ puff: any Doll, _ skin: Int, look: SIMD2<Double> = .zero, wink: [Bool] = [false, false], fur: Double = 1, eye: Int? = nil, size: CGSize) -> NSImage {
+@MainActor func snap(_ puff: any Doll, _ skin: Int, look: SIMD2<Double> = .zero, wink: [Bool] = [false, false], fur: Double = 1, eye: Int? = nil, mood: Mood = Mood(), size: CGSize) -> NSImage {
     let ren = SCNRenderer(device: gpu, options: nil)
     ren.scene = puff.scene; ren.pointOfView = puff.camera
     puff.wear(skin); (puff as? Puff)?.groom(fur, eye)
     // 毛和眼睛都是慢慢跟过去的，先空跑一小段让它们到位
-    for i in 0..<60 { let d = Double(i - 59) / 40; puff.set(1 + d, look: look, wink: wink, still: false) }
+    for i in 0..<60 { let d = Double(i - 59) / 40; puff.set(1 + d, look: look, wink: wink, still: false, mood: mood) }
     return ren.snapshot(atTime: 1, with: CGSize(width: size.width * 2, height: size.height * 2), antialiasingMode: .multisampling4X)
 }
 
@@ -526,6 +538,29 @@ struct PuffView: NSViewRepresentable {
     try save(path, w * 6, h * 2) {
         rgb(0xe6e8ea).setFill(); NSRect(x: 0, y: 0, width: w * 6, height: h * 2).fill()
         for (n, a) in all.enumerated() { snap(ball, a.0, fur: a.1, eye: a.2, size: CGSize(width: W * k, height: H * k)).draw(in: NSRect(x: Double(n % 6 * w) + (Double(w) - W * k) / 2, y: Double(h * (1 - n / 6)) + (Double(h) - H * k) / 2, width: W * k, height: H * k)) }
+    }
+}
+
+/// 说明图：平时、被摸、打哈欠、睡着。
+@MainActor func drawMoods(to path: String) throws {
+    let w = 330, h = 290, ball = sculpt(rabbit: false), rabbit = sculpt(rabbit: true), all = [Mood(), Mood(pat: 1, side: [0.5, 0.5]), Mood(yawn: 1), Mood(doze: 1)]
+    try save(path, w * 4, h * 2) {
+        for (r, i) in [1, 3].enumerated() {
+            let s = Skin.at(i), k = min(Double(w) / s.size.width, Double(h) / s.size.height) * (s.rabbit ? 0.94 : 0.9), W = s.size.width * k, H = s.size.height * k
+            widen((s.rabbit ? rabbit : ball).camera, false, s)
+            for (c, m) in all.enumerated() {
+                rgb([0xe9e4db, 0xcfd8d3][r]).setFill(); NSRect(x: c * w, y: h * (1 - r), width: w, height: h).fill()
+                let q = NSRect(x: Double(c * w) + (Double(w) - W) / 2, y: Double(h * (1 - r)) + (Double(h) - H) / 2, width: W, height: H)
+                snap(s.rabbit ? rabbit : ball, i, mood: m, size: q.size).draw(in: q)
+                let hearts = m.pat > 0 ? [Heart(id: 1, born: 9.1), Heart(id: 2, born: 9.6)] : []
+                let air = ImageRenderer(content: HeartsView(hearts: hearts, rabbit: s.rabbit, now: 10, still: false).frame(width: s.size.width, height: s.size.height)); air.scale = k * 2
+                air.nsImage?.draw(in: q)
+                for n in 0..<3 where m.doze > 0 {
+                    let i = Zee.image(0xffffff), p = Zee.pose(n, 10, 9, rabbit: s.rabbit, still: false), a = i.size.width * p.size * k, b = i.size.height * p.size * k
+                    i.draw(in: NSRect(x: q.minX + p.x * k - a / 2, y: q.maxY - p.y * k - b / 2, width: a, height: b), from: .zero, operation: .sourceOver, fraction: p.show)
+                }
+            }
+        }
     }
 }
 

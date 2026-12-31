@@ -34,12 +34,28 @@ const codes = await Promise.all([1, 2, 3, 4].map(() => run(exe, [], 30000)))
 check('连着双击四次，多的都自己退了，没有弹报错', codes.every(c => c === 0) && only(exe), JSON.stringify(codes))
 check('文件一个没少', files() === whole)
 
+// 开机自己启动：连到主进程上，把右键菜单里那一项真的点一下，看系统里记成什么
+const key = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', boots = () => ps(`(Get-ItemProperty '${key}').'BB Ball'`)
+execFileSync('taskkill', ['/F', '/IM', 'BB Ball.exe'], {stdio: 'ignore'}); await sleep(1500)
+spawn(exe, ['--inspect=9444'], {stdio: 'ignore', detached: true}).unref()
+let link2; await until(async () => { try { link2 = (await (await fetch('http://127.0.0.1:9444/json')).json())[0].webSocketDebuggerUrl; return link2 } catch {} }, 20000); await sleep(4000)
+const ws = new WebSocket(link2); await new Promise(r => { ws.onopen = r })
+const main = code => new Promise(r => { ws.onmessage = e => { const m = JSON.parse(e.data).result; r(m.exceptionDetails ? m.exceptionDetails.exception?.description : m.result.value) }; ws.send(JSON.stringify({id: 1, method: 'Runtime.evaluate', params: {expression: code, returnByValue: true}})) })
+const item = then => main(`(() => { const {Menu, ipcMain} = process.mainModule.require('electron'), real = Menu.buildFromTemplate; let t; Menu.buildFromTemplate = x => { t = x; return {popup() {}} }; ipcMain.emit('menu'); Menu.buildFromTemplate = real; const i = t.find(i => i.label === '开机自己启动'); ${then} })()`)
+check('开机启动默认不勾', (await item('return i.checked')) === false && boots() === '')
+await item('i.click({checked: true})'); const line = boots()
+check('勾上就记进系统，路径对', line.replace(/^"|"$/g, '').toLowerCase() === exe.toLowerCase() && (await item('return i.checked')) === true, line)
+await item('i.click({checked: false})'); check('不勾就没了', boots() === '' && (await item('return i.checked')) === false, boots())
+await item('i.click({checked: true})'); ws.close()
+
 code = await run(setup)
+check('重装以后，开机启动还勾着', boots() === line && line !== '', boots())
 check('开着的时候重装，装好又打开', code === 0 && await until(() => only(exe), 30000), `${code} ${running().join('，')}`)
 await sleep(2000); check('重装以后文件齐全', files().split('\n').length === whole.split('\n').length)
 
 await run(path.join(home, 'Uninstall BB Ball.exe'), ['/S'])
 check('开着的时候卸载，关掉、删干净', await until(() => !fs.existsSync(exe) && !fs.existsSync(link) && running().length === 0, 60000), fs.existsSync(home) ? fs.readdirSync(home).join('，') : '')
+check('卸载以后，开机启动也清掉了', boots() === '', boots())
 await sleep(3000)
 
 code = await run(setup, ['/S']); await sleep(1500)

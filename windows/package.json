@@ -21,7 +21,7 @@
   "build": {
     "appId": "io.github.hyt66666.bb-ball",
     "npmRebuild": false,
-    "files": ["main.js", "preload.js", "index.html", "puff.js", "rabbit.js", "pack.js", "desk.js", "keys.js", "palette.html", "palette.js", "comb.html", "comb.js", "icon.png", "!node_modules/three/examples", "!node_modules/three/src", "!node_modules/three/build/*.min.js", "!node_modules/three/build/*webgpu*", "!node_modules/three/build/*tsl*", "!node_modules/three/build/*.cjs"],
+    "files": ["main.js", "preload.js", "index.html", "puff.js", "rabbit.js", "pack.js", "feel.js", "desk.js", "keys.js", "palette.html", "palette.js", "comb.html", "comb.js", "icon.png", "!node_modules/three/examples", "!node_modules/three/src", "!node_modules/three/build/*.min.js", "!node_modules/three/build/*webgpu*", "!node_modules/three/build/*tsl*", "!node_modules/three/build/*.cjs"],
     "win": {"icon": "icon.png"},
     "nsis": {"artifactName": "BB-Ball-Windows.exe", "include": "installer.nsh", "differentialPackage": false},
     "electronLanguages": ["zh-CN", "en-US"]

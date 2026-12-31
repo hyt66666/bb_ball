@@ -15,7 +15,8 @@ let bad = 0
 const check = (name, ok, more = '') => { if (!ok) bad++; const s = `${ok ? '通过' : '没过'}：${name} ${more}`; console.log(process.env.GITHUB_ACTIONS ? `::${ok ? 'notice' : 'error'} title=走查::${s}` : s) }
 const until = async (f, ms = 5000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(60)) { try { const v = await f(); if (v) return v } catch {} } return null }
 
-const start = () => spawn(exe, [...args, `--remote-debugging-port=${port}`, `--user-data-dir=${data}`], {stdio: 'inherit'})
+/// nap 是几秒没人动就睡；平时调得很长，免得走查到一半它睡着了。
+const start = (nap = 99999) => spawn(exe, [...args, `--nap=${nap}`, `--remote-debugging-port=${port}`, `--user-data-dir=${data}`], {stdio: 'inherit'})
 /// 连上页面，返回一个能在里面算东西的函数。
 async function connect(ms = 60000, file = 'index.html') {
   const page = await until(async () => (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(p => p.type === 'page' && p.url.endsWith(file) && p.webSocketDebuggerUrl), ms)
@@ -65,6 +66,14 @@ try {
     const corner = owner(b.x + 118, b.y + 6); go(cx, cy); await sleep(400); const mine = owner(cx, cy)
     check('空白处点得透，身上接得住', corner === back && mine !== corner, `空白处 ${corner}，身上 ${mine}`)
     shot('desktop.png')
+
+    // 在身上来回蹭就是摸它；从身上路过不算
+    go(cx - 90, cy); await sleep(2500); for (let i = 0; i <= 12; i++) { go(cx - 90 + i * 15, cy); await sleep(25) }
+    await sleep(300); check('从身上路过，不算摸', !(await now()).pat)
+    let loved = false; for (let i = 0; i < 160 && !loved; i++) { go(cx + Math.sin(i * 0.8) * 30, cy - 12); await sleep(35); if (i % 5 === 4) { const s = await now(); loved = s.pat && s.feel.pat > 0.6 && s.hearts > 0 } }
+    shot('pat.png'); check('来回蹭，眯起眼、冒爱心', loved, JSON.stringify((await now()).feel))
+    go(100, 100); check('手拿开就停', await until(async () => { const s = await now(); return !s.pat && s.feel.pat === 0 && s.hearts === 0 }, 9000), JSON.stringify((await now()).feel))
+    go(cx, cy); await sleep(400)
 
     mouse(2, 0, 0, 0, 0); await sleep(150)
     for (let i = 1; i <= 10; i++) { go(cx - i * 30, cy - i * 20); await sleep(40) }
@@ -206,6 +215,18 @@ try {
   const first = await now(), room = await box(); check('第一次打开，「跟着打字」就开着', first.type === true && room.w === 140 && room.h === 174, JSON.stringify([first.type, room]))
   check('第一次打开，字是白色小号，画质是高', first.color === 0xffffff && first.size === 0 && first.quality === 2, JSON.stringify([first.color, first.size]))
   if (win) { const got = await heard(() => press(0x48)); check('第一次打开，按键就会弹', got.join('') === 'h', JSON.stringify(got)) }
+  await quit()
+  await until(() => child.exitCode !== null, 15000)
+
+  // 没人理就睡，一动就醒。Windows 上真的等它睡；别处可能有人正在用电脑，就摆个样子
+  fs.writeFileSync(prefs, JSON.stringify({on: true, skin: 0, x: 200, y: 200, type: false}))
+  child = start(win ? 3 : 99999); app = await connect(); await until(async () => (await now()).frames > 2, 30000)
+  if (!win) await app.run('check.pose({nap: true})')
+  check('没人理，先打个哈欠', await until(async () => (await now()).feel.yawn > 0.5, 15000))
+  const deep = await until(async () => { const s = await now(); return s.feel.doze === 1 && s.rate === 8 && s.zs === 3 && s }, 30000)
+  check('睡着了，飘着 z，一秒只画八次', deep, JSON.stringify((await now()).feel)); png('nap.png', (await app.send('Page.captureScreenshot', {format: 'png'})).result.data)
+  if (win) { const u = (await import('koffi')).default.load('user32.dll'); u.func('void __stdcall mouse_event(uint, int, int, uint, uintptr_t)')(1, 7, 7, 0, 0) } else await app.run('check.pose({})')
+  check('一动鼠标就醒', await until(async () => { const s = await now(); return !s.nap && s.rate === 24 && s.feel.doze === 0 && s.zs === 0 }, 2900), JSON.stringify((await now()).feel))
   await quit()
   await until(() => child.exitCode !== null, 15000)
 } catch (e) { check('走查跑完', false, String(e.stack || e)) }

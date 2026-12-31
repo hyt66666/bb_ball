@@ -1,6 +1,8 @@
 // 桌面上那个毛团子怎么活着：摆在哪、怎么拖、怎么跟着鼠标。长什么样在 Fuzz.swift。
 
 import AppKit
+import ServiceManagement
+import simd
 import SwiftUI
 
 @MainActor
@@ -18,6 +20,11 @@ final class Pet: NSObject, ObservableObject {
     @AppStorage("petEye") var eye = -1 { didSet { objectWillChange.send() } }
     /// 头顶上正飘着的字。
     @Published private(set) var pops: [Pop] = []
+    /// 正冒着的爱心；从什么时候起没人理了，睡熟了没有。
+    @Published private(set) var hearts: [Heart] = []
+    @Published private(set) var asleep: Double?
+    @Published private(set) var deep = false
+    private var rub = Rub(), loved = 0.0
     private var count = 0, beat = 0, soon = false
     private lazy var keys = Keys { [unowned self] in typed($0, $1) }
 
@@ -97,10 +104,22 @@ final class Pet: NSObject, ObservableObject {
         beat += 1; if type, beat % 40 == 0 { keys.start() }   // 权限可能是刚给的
         guard let body, body.isVisible else { return }
         let m = NSEvent.mouseLocation, b = Skin.at(skin).body, o = origin, c = NSPoint(x: o.x + b.x, y: o.y + b.y)
-        Gaze.look(m.x - c.x, m.y - c.y)
+        Gaze.look(m.x - c.x, m.y - c.y); care(SIMD2(m.x - c.x, m.y - c.y) / b.r)
         guard grab == nil else { return }
         let on = hypot(m.x - c.x, m.y - c.y) < b.r * (Skin.at(skin).rabbit ? 1 : 1 + (fur - 1) * 0.14)
         if body.ignoresMouseEvents == on { body.ignoresMouseEvents = !on }
+    }
+
+    /// 在身上来回蹭就是摸它；好一会儿没人动鼠标键盘，它就睡。p 是鼠标离身子中间几个半径。
+    private func care(_ p: SIMD2<Double>) {
+        let t = Date().timeIntervalSinceReferenceDate, nap = Care.idle >= Care.wait, head = Skin.at(skin).rabbit ? SIMD2(p.x * 1.6 + 0.55, p.y) : p   // 兔子按离头多远算手在哪边
+        rub.move(p, held: grab != nil || NSEvent.pressedMouseButtons != 0, t)
+        Care.at.withLock { [on = rub.on] in $0 = .init(pat: on, side: on ? simd_clamp(head, SIMD2(-1, -1), SIMD2(1, 1)) : .zero, nap: nap) }
+        if nap != (asleep != nil) { asleep = nap ? t : nil }
+        let sound = asleep.map { t - $0 > 6 } ?? false; if sound != deep { deep = sound }
+        guard rub.on, t - loved > 0.55 else { return }
+        loved = t; count += 1; hearts.append(Heart(id: count, born: t + 0.1))
+        DispatchQueue.main.asyncAfter(deadline: .now() + Heart.life + 0.15) { [id = count] in self.hearts.removeAll { $0.id == id } }
     }
 
     func drag() {
@@ -146,7 +165,7 @@ struct PetView: View {
 
     var body: some View {
         let s = Skin.at(pet.skin), m = s.pad(pet.type, pet.fur)
-        PuffView(now: .init(skin: pet.skin, still: still, type: pet.type, fur: pet.fur, eye: pet.eye < 0 ? nil : pet.eye)).frame(width: s.size.width + m.left + m.right, height: s.size.height + m.top + m.bottom)
+        PuffView(now: .init(skin: pet.skin, still: still, deep: pet.deep, type: pet.type, fur: pet.fur, eye: pet.eye < 0 ? nil : pet.eye)).frame(width: s.size.width + m.left + m.right, height: s.size.height + m.top + m.bottom)
             .overlay(alignment: .topLeading) {
                 if !pet.pops.isEmpty {
                     TimelineView(.animation(minimumInterval: 1 / 30)) { c in
@@ -154,11 +173,24 @@ struct PetView: View {
                     }.allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
+            .overlay(alignment: .topLeading) {
+                if !pet.hearts.isEmpty {
+                    TimelineView(.animation(minimumInterval: 1 / 30)) { c in
+                        HeartsView(hearts: pet.hearts, rabbit: s.rabbit, now: c.date.timeIntervalSinceReferenceDate, still: still).frame(width: s.size.width, height: s.size.height).offset(x: m.left, y: m.top)
+                    }.allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                if let t = pet.asleep {
+                    ZeeView(since: t, rabbit: s.rabbit, ink: pet.color < 0 ? s.pop : pet.color, still: still).frame(width: s.size.width, height: s.size.height).offset(x: m.left, y: m.top).allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
             .contentShape(Rectangle().inset(by: 8))
             .gesture(DragGesture(minimumDistance: 4).onChanged { _ in pet.drag() }.onEnded { _ in pet.drop() })
             .contextMenu {
                 SkinPicker(pet: pet)
                 TypeSwitch(pet: pet)
+                BootSwitch(pet: pet)
                 Button("收起来") { pet.on = false }
                 Divider()
                 Button("退出") { NSApp.terminate(nil) }
@@ -177,6 +209,18 @@ struct TypeSwitch: View {
             Button("调色盘…") { pet.mix() }
         }
         Picker("字的大小", selection: Binding(get: { pet.size }, set: { pet.size = $0 })) { ForEach(Ink.sizes.indices, id: \.self) { Text(Ink.sizes[$0].name).tag($0) } }
+    }
+}
+
+/// 开机自己启动：记在系统的「登录项」里，不在自己的设置里。
+struct BootSwitch: View {
+    @ObservedObject var pet: Pet
+    var body: some View {
+        Toggle("开机自己启动", isOn: Binding(get: { SMAppService.mainApp.status == .enabled }, set: { on in
+            do { on ? try SMAppService.mainApp.register() : try SMAppService.mainApp.unregister() } catch { NSLog("开机启动没改成：%@", error.localizedDescription) }
+            if on, SMAppService.mainApp.status != .enabled { SMAppService.openSystemSettingsLoginItems() }   // 以前在系统设置里关过，得在那儿打开
+            pet.objectWillChange.send()
+        }))
     }
 }
 

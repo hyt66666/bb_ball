@@ -1,7 +1,7 @@
 // Windows 版的外壳：一个透明、置顶、不抢焦点的小窗口，加一个托盘图标。长什么样在 puff.js。
 // 行为和 Mac 版 Sources/Pet.swift 一样：眼睛跟着鼠标，点左右键眨眼，能拖，能换样子。
 
-const {app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, screen} = require('electron')
+const {app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, powerMonitor, screen} = require('electron')
 const fs = require('fs'), path = require('path')
 
 const names = ['雾蓝', '奶白', '樱粉', '长毛兔', '银灰', '石墨', '香槟金', '焦糖', '鼠尾草', '祖母绿', '烟紫', '酒红', '午夜蓝'], order = [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 3]   // 新颜色往后加，存着的编号才不会乱；菜单里兔子排最后
@@ -51,7 +51,9 @@ const pressed = process.platform !== 'win32' ? () => [false, false] : (() => {
   return () => { const [l, r] = [key(1) !== 0, key(2) !== 0]; return metric(23) ? [r, l] : [l, r] }
 })()
 let held = [false, false]
-let keys
+let keys, rub
+/// 几秒没人动鼠标键盘它就睡；走查时用 --nap=2 调短。
+const NAP = Number(app.commandLine.getSwitchValue('nap')) || 300
 
 function tick() {
   if (!saved.on || !alive()) return
@@ -64,13 +66,15 @@ function tick() {
   const down = pressed()
   down.forEach((d, i) => { if (d && !held[i]) winked[i] = t })
   held = down
+  // 在身上来回蹭就是摸它。兔子只有头的地方算手在哪边
+  const pat = !!rub?.move(x / b.r, y / b.r, !!grab || down[0] || down[1], t / 1000), k = v => Math.round(Math.min(1, Math.max(-1, v)) * 20) / 20
   if (saved.type && keys) for (const k of keys.poll()) win.webContents.send('key', k)
-  tell({look: [x / (far + 150), y / (far + 150)], wink: winked.map(w => t - w < 240)})
+  tell({look: [x / (far + 150), y / (far + 150)], wink: winked.map(w => t - w < 240), pat, side: pat ? saved.skin === 3 ? [k(x / b.r * 1.6 + 0.55), k(y / b.r)] : [k(x / b.r), k(y / b.r)] : [0, 0], nap: powerMonitor.getSystemIdleTime() >= NAP})
 }
 
 function tell(s) {
   if (!alive()) return
-  const all = {on: saved.on, skin: saved.skin, type: saved.type, color: saved.color, size: saved.size, fur: saved.fur, eye: saved.eye, quality: saved.quality, pad: pad(), look: [0, 0], wink: [false, false], ...s}, text = JSON.stringify(all)
+  const all = {on: saved.on, skin: saved.skin, type: saved.type, color: saved.color, size: saved.size, fur: saved.fur, eye: saved.eye, quality: saved.quality, pad: pad(), look: [0, 0], wink: [false, false], pat: false, side: [0, 0], nap: false, ...s}, text = JSON.stringify(all)
   if (text !== last) { last = text; win.webContents.send('state', all) }
 }
 
@@ -134,10 +138,12 @@ const letters = () => [
 ]
 const colors = () => ({label: '换样子', submenu: order.map(skin => ({label: names[skin], type: 'radio', checked: saved.skin === skin, click: () => wear(skin)}))})
 const clarity = () => ({label: '画质', submenu: grades.map((label, quality) => ({label, type: 'radio', checked: saved.quality === quality, click: () => { save({quality}); tell({}); menus() }})).reverse()})
+/// 开机自己启动：记在系统里，不在自己的设置里；在任务管理器里关掉了，这里也跟着不勾。没装、直接跑源码的时候不给选。
+const boot = () => !app.isPackaged ? [] : [{label: '开机自己启动', type: 'checkbox', checked: app.getLoginItemSettings().executableWillLaunchAtLogin, click: i => { app.setLoginItemSettings({openAtLogin: i.checked, name: 'BB Ball'}); menus() }}]
 const typing = () => ({label: '跟着打字', type: 'checkbox', checked: saved.type, click: () => follow(!saved.type)})
 function menus() {
   tray.setContextMenu(Menu.buildFromTemplate([
-    {label: '放在桌面上', type: 'checkbox', checked: saved.on, click: () => show(!saved.on)}, colors(), ...looks(), typing(), ...letters(), clarity(), {type: 'separator'}, {label: '退出', click: () => app.quit()},
+    {label: '放在桌面上', type: 'checkbox', checked: saved.on, click: () => show(!saved.on)}, colors(), ...looks(), typing(), ...letters(), clarity(), ...boot(), {type: 'separator'}, {label: '退出', click: () => app.quit()},
   ]))
 }
 
@@ -147,6 +153,7 @@ else {
   app.on('second-instance', () => { if (win) show(true) })   // 收起来以后再双击一次，就是要它出来
   app.on('window-all-closed', () => app.quit())
   app.whenReady().then(() => {
+    rub = new (require('./feel.js').Rub)()
     app.dock?.hide()
     load()
     win = new BrowserWindow({
@@ -167,7 +174,7 @@ else {
     ipcMain.on('drop', () => { if (grab) { grab = undefined; save(at) } })
     ipcMain.on('pick', (_, c) => { if (real(c)) tune(mixing, c) }); ipcMain.on('mixer', (_, k) => { if (Object.hasOwn(mixes, k)) mixer(k) })
     ipcMain.on('trim', (_, x) => { if (fits(x)) trim(x) }); ipcMain.on('comb', combing)
-    ipcMain.on('menu', () => Menu.buildFromTemplate([colors(), ...looks(), typing(), ...letters(), clarity(), {label: '收起来', click: () => show(false)}, {type: 'separator'}, {label: '退出', click: () => app.quit()}]).popup({window: win}))
+    ipcMain.on('menu', () => Menu.buildFromTemplate([colors(), ...looks(), typing(), ...letters(), clarity(), ...boot(), {label: '收起来', click: () => show(false)}, {type: 'separator'}, {label: '退出', click: () => app.quit()}]).popup({window: win}))
     win.webContents.on('did-finish-load', () => { last = ''; show(saved.on); follow(saved.type); clearInterval(app.tick); app.tick = setInterval(tick, 33) })
     win.loadFile('index.html')
     for (const k of ['display-removed', 'display-metrics-changed']) screen.on(k, () => { if (!grab) move(home()) })

@@ -1,5 +1,6 @@
 // 长毛兔（安哥拉那种）：有头有身子，长毛一根根按重力垂下来，贴着脸滑过去，成绺。和 Mac 版 Sources/Rabbit.swift 是同一套，要一起改。
 
+import {CALM} from './feel.js'
 import * as THREE from './node_modules/three/build/three.module.js'
 import {Desk} from './desk.js'
 import {pack, Run} from './pack.js'
@@ -203,8 +204,9 @@ function growHead() {
     }
   }
   // 耳朵：背面一层，边上长穗子垂下来，里面斜着几缕细毛
-  ears.forEach((e, which) => {
-    r = dice(); for (let i = 0; i < which; i++) r()
+  // 两只耳朵各是一把，能单独抖
+  const flaps = ears.map((e, which) => {
+    const coat = new Coat(); r = dice(); for (let i = 0; i < which; i++) r()
     for (let j = 0; j < 150; j++) {
       const rim = j % 5 > 0, t = rim ? 0.12 + 0.88 * r() ** 0.75 : r(), s = rim ? (r() < 0.5 ? -1 : 1) : r() * 1.8 - 0.9, tone = r(), a = ear(e, t, s)
       const up = rim && a.side[1] * s > 0.15, d0 = norm(add(add(add([0, 0, 0], a.side, s * (up ? 1.0 : 0.75)), a.along, up ? 1.1 : 0.75), a.front, rim ? (up ? -0.8 : -0.05) : -0.9)), long = (rim ? (up ? 0.12 + 0.66 * smooth(0.50, 0.95, t) : 0.30 + 0.45 * t) : 0.22) * (0.75 + r() * 0.5), drop = rim ? (up ? mix(0.02, 0.26, smooth(0.2, 0.9, t)) : 0.26) + 0.08 * r() : 0.16
@@ -223,8 +225,9 @@ function growHead() {
       const t = r(), s = r() * 1.9 - 0.95, a = ear(e, t, s), d = norm(add(add(a.along, a.front, 0.5), wild(0.6)))
       coat.strand(fall(add(a.p, a.front, 0.004), d, 0.05 + r() * 0.05, {steps: 2, drop: 0.05}).pts, [a.front], {wide: 0.0065, color: lerp(INNER, DEEP, r() * 0.25 + Math.abs(s) ** 3 * 0.4), ao: mix(0.42, 0.95, Math.abs(s) ** 2), loose: 0.05})
     }
+    return coat.mesh()
   })
-  return coat.mesh()
+  return {face: coat.mesh(), flaps}
 }
 
 function growBody() {
@@ -351,9 +354,9 @@ export class Rabbit {
     const sleeve = growArm(), tube = armHide()
     this.arms = [0, 1].map(() => { const o = new THREE.Group(); place(sleeve, fur, o); place(tube, skin, o); o.visible = false; this.scene.add(o); return o })
     this.desk = new Desk([HEAD[0], -1.05, 1.42], 1.62, 0.18); this.desk.wear(0xcdb9a6, 0xfff8ee, 0xecc0b8); this.scene.add(this.desk.group)
-    place(growHead(), fur, this.head)
+    const top = growHead(); place(top.face, fur, this.head)
     place(hide(head, [0, 0, 0], q => q[2] > 0.05 && Math.abs(q[0]) < mask(q[1]) + 0.01 ? lerp(WHITE, PINK, snout(q) * 0.85) : eyeward(q) < 0.20 ? GREY : q[1] > 0.30 && q[2] > 0 ? TAUPE : lerp(lerp(DEEP, TAUPE, 0.4), CREAM, smooth(-0.35, -0.55, q[1]))), skin, this.head)
-    for (const e of ears) place(earHide(e), skin, this.head)
+    this.ears = ears.map((e, i) => { const o = new THREE.Group(); for (const m of [place(top.flaps[i], fur, o), place(earHide(e), skin, o)]) m.position.set(...e[0].map(x => -x)); o.position.set(...e[0]); this.head.add(o); return o })   // 绕着耳朵根转
     // 眼睛：近乎黑的珠子，上下两片深灰眼皮，边上一圈浅灰
     this.lids = []
     for (const s of [-1, 1]) {
@@ -372,8 +375,10 @@ export class Rabbit {
   }
   wear() {}
 
-  set(t, look, wink, still = false) {
-    const s = still ? 1 : t, breath = Math.sin(s * 1.7), roll = Math.sin(s * 0.55) * 0.035, blink = s % 5.3 < 0.16
+  set(t, look, wink, still = false, {pat, side, yawn, doze, start} = CALM) {
+    if (still) { side = [0, 0]; start = 0 }
+    look = look.map(x => x * (1 - doze))
+    const s = still ? 1 : t, breath = Math.sin(s * 1.7) * (1 - doze) + Math.sin(s * 1.05) * 2.4 * doze, roll = Math.sin(s * 0.55) * 0.035 * (1 - doze) - side[0] * 0.13, blink = s % 5.3 < 0.16
     const dt = clamp(t - this.was.t, 1 / 120, 0.2)
     for (const k of [0, 1]) { this.eyes[k] += (look[k] - this.eyes[k]) * Math.min(1, dt * 14); this.turn[k] += (look[k] - this.turn[k]) * Math.min(1, dt * 4) }
     // 头转得快，长毛就往反方向甩
@@ -384,6 +389,10 @@ export class Rabbit {
     this.head.position.set(HEAD[0] + this.turn[0] * 0.06, HEAD[1] + breath * 0.010 + this.turn[1] * 0.03, HEAD[2])
     this.head.rotation.set(-this.turn[1] * (this.turn[1] > 0 ? 0.32 : 0.16) - 0.14,   // 低头少低一点，不然只看得见头顶
        this.turn[0] * 0.52 + 0.10, roll - 0.11 - this.turn[0] * 0.05)
+    // 被摸：头往手那边拱，耳朵一下一下抖；困了：仰头打个哈欠，再把头埋低
+    this.head.position.x += side[0] * 0.05; this.head.position.y += pat * 0.03 - doze * 0.07 + yawn * 0.03 + start * 0.05
+    this.head.rotation.x += doze * 0.17 - yawn * 0.20 - (pat * 0.05 + side[1] * 0.07)
+    this.ears.forEach((o, i) => { const u = (s + i * 0.55) % 1.3 / 0.32; o.rotation.z = (i ? -1 : 1) * ((u < 1 && !still ? Math.sin(u * Math.PI * 4) * Math.sin(u * Math.PI) * 0.16 * pat : 0) + doze * 0.05 - start * 0.10) })
     // 打字：两只前脚缩进胸口的毛里，换成两条胳膊朝键盘伸出去，轮着敲
     this.desk.set(t)
     for (const i of [0, 1]) {
@@ -394,7 +403,7 @@ export class Rabbit {
     }
     this.head.position.y -= this.desk.nod(t) * 0.022
     for (const i of [0, 1]) {
-      const to = wink[i] || blink ? 0.95 : LID - this.eyes[1] * 0.22
+      const awake = wink[i] || blink ? 0.95 : LID - this.eyes[1] * 0.22, shut = Math.max(doze, yawn), half = awake + (0.95 - awake) * shut, to = half + (Math.max(half, 0.55) - half) * pat   // 摸着眯起来，睡着闭上
       this.close[i] += (to - this.close[i]) * Math.min(1, dt * 26); this.lids[i].rotation.x = this.close[i]
     }
   }

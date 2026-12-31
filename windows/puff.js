@@ -5,6 +5,7 @@ import * as THREE from './node_modules/three/build/three.module.js'
 import {Rabbit} from './rabbit.js'
 import {Desk, side, tap} from './desk.js'
 import {pack, dress, grades} from './pack.js'
+import {CALM, Feel} from './feel.js'
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z)
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
@@ -181,7 +182,8 @@ export class Puff {
       const m = arc(ink)
       this.open.push(o); this.smile.push(m); this.fluff.add(o, m)
     }
-    for (const s of [-1, 1]) { const m = arc(ink); stick(m, dir(s * 3.1, -10.5), 1.085); m.scale.set(0.48, -0.48, 0.62); this.fluff.add(m) }   // 小嘴：两道小弧拼成 ω
+    this.lips = [-1, 1].map(s => { const m = arc(ink); stick(m, dir(s * 3.1, -10.5), 1.085); m.scale.set(0.48, -0.48, 0.62); this.fluff.add(m); return m })   // 小嘴：两道小弧拼成 ω
+    this.gape = new THREE.Mesh(new THREE.SphereGeometry(0.1, 32, 24), new THREE.MeshBasicMaterial({color: 0x5b1f2b})); stick(this.gape, dir(0, -13.5), 1.06); this.gape.visible = false; this.fluff.add(this.gape)   // 打哈欠张开的嘴
     const soft = grow(2400, true), ball = new THREE.SphereGeometry(0.985, 32, 24)
     this.paws = [0, 1].map(() => { const o = new THREE.Group(), m = new THREE.Mesh(soft, hair); m.frustumCulled = false; o.add(m, new THREE.Mesh(ball, core)); o.visible = false; return o })
     this.desk = new Desk([0.02, -1.02, 1.55], 2.05, 0.42)
@@ -194,27 +196,33 @@ export class Puff {
   groom(fur, eye) { this.look.len.value = fur; stain(this.look, eye) }
 
   /// t 是几秒了；look 是鼠标在哪个方向（x 右 y 上，越远越接近 1）；wink 是左右眼有没有被点；still 是不要动。
-  set(t, look, wink, still = false) {
-    // 闲着：喘气、左右滚、隔几秒眨一下
-    const s = still ? 1 : t, squash = 1 + Math.sin(s * 2.0) * 0.018, yaw = Math.sin(s * 0.45) * 0.08, pitch = Math.sin(s * 0.61) * 0.03, roll = Math.sin(s * 0.8) * 0.13, shut = s % 4.1 < 0.13
+  /// 最后那个是心情，见 feel.js。
+  set(t, look, wink, still = false, {pat, side, yawn, doze, start} = CALM) {
+    if (still) { side = [0, 0]; start = 0 }
+    look = look.map(x => x * (1 - doze))
+    // 闲着：喘气、左右滚、隔几秒眨一下。睡着了喘得又慢又深，不滚了，塌下去一点；被摸就往手那边拱，舒服得直晃
+    const s = still ? 1 : t, squash = 1 + Math.sin(s * 2.0) * 0.018 * (1 - doze) + (Math.sin(s * 1.05) * 0.028 - 0.035) * doze + yawn * 0.045 + start * 0.06 - pat * 0.02
+    const yaw = Math.sin(s * 0.45) * 0.08 * (1 - doze), pitch = Math.sin(s * 0.61) * 0.03 - yawn * 0.13 + doze * 0.07 - side[1] * 0.12, roll = Math.sin(s * 0.8) * 0.13 * (1 - doze) - side[0] * 0.15 + (still ? 0 : Math.sin(t * 7.5) * 0.030 * pat), shut = s % 4.1 < 0.13
     // 身子动，毛慢半拍：往反方向甩，再晃回来
     const dt = clamp(t - this.was.t, 1 / 120, 0.2), vr = (roll - this.was.roll) / dt
     this.lag += (clamp(vr * 0.050, -0.20, 0.20) - this.lag) * Math.min(1, dt * 11); this.was = {roll, t}
     // 眼珠先转过去，身子慢半拍跟着扭
     for (const k of [0, 1]) { this.eyes[k] += (look[k] - this.eyes[k]) * Math.min(1, dt * 14); this.turn[k] += (look[k] - this.turn[k]) * Math.min(1, dt * 5) }
-    const [ex, ey] = this.eyes, [tx, ty] = this.turn, line = wink.map(w => w || shut)
+    const [ex, ey] = this.eyes, [tx, ty] = this.turn, line = wink.map(w => w || shut || pat > 0.5 || yawn > 0.4 || doze > 0.5)
     this.look.gaze.value.set(ex, ey); this.look.push.value = this.lag; this.look.time.value = still ? 1 : t
-    this.look.socket.value.set(line[0] ? 0.25 : 1, line[1] ? 0.25 : 1)
+    const pit = 0.25 * (1 - Math.max(pat, yawn, doze)); this.look.socket.value.set(line[0] ? pit : 1, line[1] ? pit : 1)   // 眼窝：闭着就淡掉，闭得久的干脆没有
 
     const q = 1 + (1 - squash) * 0.62   // 压扁了就往两边摊，体积不变
     const x = -roll * 1.1
     this.fluff.scale.set(q, squash, q); this.fluff.position.set(x, -(1 - squash) * 1.08, 0); this.fluff.rotation.set(pitch - ty * 0.45, yaw + tx * 0.70, roll)
     for (const i of [0, 1]) {
-      // 自己眨眼是一道往下弯的线，被点了抛媚眼是往上弯的
+      // 自己眨眼、睡着是一道往下弯的线，被点了抛媚眼、被摸舒服了是往上弯的
       const a = (i ? 18 : -18) + ex * 3.0, b = -3 + ey * 2.5
       this.open[i].visible = !line[i]; stick(this.open[i], dir(a, b), 1)
-      this.smile[i].visible = line[i]; stick(this.smile[i], dir(a, b - 2.5), 1.085); this.smile[i].scale.set(1, shut && !wink[i] ? -0.5 : 1, 1)
+      this.smile[i].visible = line[i]; stick(this.smile[i], dir(a, b - 2.5), 1.085); this.smile[i].scale.set(1, (shut || pat <= 0.5) && !wink[i] ? -0.5 : 1, 1)
     }
+    for (const m of this.lips) m.visible = yawn < 0.15
+    this.gape.visible = yawn >= 0.15; this.gape.scale.set(0.75 + yawn * 0.25, Math.max(yawn, 0.01) * 1.25, 0.45)
     // 打字：两只爪子从身子底下伸出来，轮着敲
     this.desk.set(t); this.fluff.position.y -= this.desk.nod(t) * 0.035
     this.paws.forEach((o, i) => {
@@ -271,10 +279,11 @@ function blob() {
 const renderer = new THREE.WebGLRenderer({canvas: document.querySelector('canvas'), alpha: true, antialias: true})
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
 let made = {}
+const feel = new Feel()
 renderer.domElement.addEventListener('webglcontextrestored', () => { made = {} })   // 显卡重启过，毛的数据没了，重新长
 /// 毛球和兔子各长一次毛，用到才长。
 const puffFor = (skin, fur = now.fur, eye = now.eye, q = now.quality) => { const k = !!skins[skin].rabbit, p = made[k] ??= k ? new Rabbit({iris: glass, shade: shadow}) : new Puff(); p.wear(skin); p.groom?.(fur, eye); if (p.grade !== q) { p.grade = q; p.look.fat.value = grades[q].fat; dress(p.scene, q) } return p }
-let now = {on: true, skin: 0, color: null, size: 1, fur: 1, eye: null, quality: 2, look: [0, 0], wink: [false, false], pad: {l: 0, t: 0, r: 0, b: 0}}, frames = 0, size = ''
+let now = {on: true, skin: 0, color: null, size: 1, fur: 1, eye: null, quality: 2, look: [0, 0], wink: [false, false], pat: false, side: [0, 0], nap: false, pad: {l: 0, t: 0, r: 0, b: 0}}, frames = 0, size = ''
 
 function draw() {
   if (!now.on) return
@@ -282,14 +291,17 @@ function draw() {
   if (s !== size) { size = s; renderer.setPixelRatio(k); renderer.setSize(innerWidth, innerHeight) }   // 拖到缩放不一样的屏幕上，跟着变清楚
   const puff = puffFor(now.skin), m = now.pad, w = innerWidth - m.l - m.r, h = innerHeight - m.t - m.b
   puff.camera.aspect = w / h; puff.camera.setViewOffset(w, h, -m.l, -m.t, innerWidth, innerHeight)   // 多留的那一圈不改变它的大小和位置
-  puff.set(performance.now() / 1000, calm.matches ? [0, 0] : now.look, now.wink, calm.matches)
+  const t = performance.now() / 1000; feel.step(t, now.pat, now.side, now.nap)
+  puff.set(t, calm.matches ? [0, 0] : now.look, now.wink, calm.matches, feel)
   renderer.render(puff.scene, puff.camera)
-  frames++
+  frames++; float(t); pace()
 }
-let told = false, soon = 0
+/// 一秒画几次，按画质来；睡熟了喘得慢，八次就够，省电。
+let rate = 0, timer
+function pace() { const r = now.nap && feel.doze > 0.98 ? 8 : grades[now.quality].fps; if (r !== rate) { rate = r; clearInterval(timer); timer = setInterval(draw, 1000 / r) } }
+let told = false, soon = 0, posed = {}
 window.pet?.state(s => {
-  const same = s.color === now.color && s.size === now.size, paced = s.quality === now.quality; now = s
-  if (!paced) { clearInterval(timer); timer = setInterval(draw, 1000 / grades[now.quality].fps) }
+  const same = s.color === now.color && s.size === now.size; now = {...s, ...posed}; pace()
   if (told && !same && s.on && s.type) soon ||= setTimeout(() => { soon = 0; pop('h', 'A') }, 120)   // 在挑颜色、大小：蹦一个看看
   told = true
 })
@@ -319,7 +331,22 @@ function pop(key, text) {
   o.onanimationend = () => o.remove(); document.body.append(o)
 }
 window.pet?.key(type)
-let timer = setInterval(draw, 1000 / grades[now.quality].fps)
+
+/// 被摸的时候冒小爱心，睡着了飘 z。都在它右上角，窗口不用为这个变大。
+let loved = 0, zs = []
+const spot = () => { const r = skins[now.skin].rabbit, [x, y] = r ? [112, 54] : [90, 32]; return [now.pad.l + x, now.pad.t + y, r ? 1.25 : 1] }
+function float(t) {
+  const [x, y, k] = spot()
+  if (now.pat && feel.pat > 0.6 && t - loved > 0.55) {
+    loved = t; const o = document.createElement('span'), a = nth++ % 3; o.className = 'love'; o.innerHTML = '<svg viewBox="0 0 24 22"><path d="M12 21C5 15.500 1.500 11.500 1.500 7.200 1.500 4 4 1.500 7 1.500c2 0 3.900 1.100 5 2.900 1.100-1.800 3-2.900 5-2.900 3 0 5.500 2.500 5.500 5.700 0 4.300-3.500 8.300-10.500 13.800z"/></svg>'
+    o.style.cssText = `left: ${x + [0, 11, 4][a]}px; top: ${y - [0, 5, 9][a]}px; width: ${[13, 10, 15][a] * k}px`; o.onanimationend = () => o.remove(); document.body.append(o)
+  }
+  if (feel.doze < 0.05) { for (const o of zs) o.remove(); zs = []; return }
+  if (!zs.length) zs = [0, 1, 2].map(() => { const o = document.createElement('span'); o.className = 'z'; o.textContent = 'z'; document.body.append(o); return o })
+  const ink = now.color ?? skins[now.skin].pop
+  zs.forEach((o, i) => { const u = calm.matches ? 0.25 + i * 0.25 : (t / 3.6 + i / 3) % 1; o.style.cssText = `left: ${x + u * 20 * k + (calm.matches ? 0 : Math.sin(u * 9 + i) * 2)}px; top: ${y - u * 25 * k}px; font-size: ${(8 + u * 9) * k}px; opacity: ${feel.doze * Math.min(1, u * 5, (1 - u) * 3.5)}; --ink: #${ink.toString(16).padStart(6, '0')}; --rim: ${bright(ink) ? '#000b' : '#fff'}` })
+}
+pace()
 addEventListener('pointerdown', e => { if (e.button === 0) { document.body.setPointerCapture(e.pointerId); window.pet?.grab() } })
 for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => window.pet?.drop())
 addEventListener('contextmenu', e => { e.preventDefault(); window.pet?.menu() })
@@ -329,17 +356,19 @@ function sheet(cols, w, h, cells) {
   clearInterval(timer)
   const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = w * cols; c.height = h * Math.ceil(cells.length / cols); x.imageSmoothingQuality = 'high'
   renderer.setPixelRatio(2); renderer.setSize(w, h)
-  cells.forEach(({skin, look = [0, 0], wink = [false, false], fur = 1, eye = null, bg}, i) => {
+  cells.forEach(({skin, look = [0, 0], wink = [false, false], fur = 1, eye = null, mood, bg}, i) => {
     const puff = puffFor(skin, fur, eye), l = i % cols * w, t = Math.floor(i / cols) * h; puff.camera.aspect = w / h; puff.camera.clearViewOffset()
-    for (let k = 0; k < 60; k++) puff.set(1 + (k - 59) / 40, look, wink)
+    for (let k = 0; k < 60; k++) puff.set(1 + (k - 59) / 40, look, wink, false, mood)
     x.fillStyle = bg; x.fillRect(l, t, w, h); renderer.render(puff.scene, puff.camera); x.drawImage(renderer.domElement, l, t, w, h)
   })
   return c
 }
 /// 走查用：看看现在什么样、画了几帧；画说明图里那几张。
 window.check = {
+  /// 摆成被摸、没人理的样子，走查用；{} 是不摆了。
+  pose(x) { posed = x; now = {...now, pat: false, side: [0, 0], nap: false, ...x} },
   type,
-  now: () => ({...now, frames, triangles: renderer.info.render.triangles, gpu: renderer.getContext().getParameter(renderer.getContext().VERSION)}),
+  now: () => ({...now, frames, rate, feel: {pat: feel.pat, doze: feel.doze, yawn: feel.yawn}, hearts: document.querySelectorAll('.love').length, zs: zs.length, triangles: renderer.info.render.triangles, gpu: renderer.getContext().getParameter(renderer.getContext().VERSION)}),
   faces() {
     const all = [[[0, 0], [false, false]], [[-0.9, 0.1], [false, false]], [[0.65, 0.65], [false, false]], [[0, 0], [true, false]], [[0, 0], [false, true]]]
     return sheet(5, 320, 270, ['#e3e8ee', '#e9e4db', '#2a2c34', '#cfd8d3'].flatMap((bg, skin) => all.map(([look, wink]) => ({skin, look, wink, bg})))).toDataURL()
@@ -348,6 +377,8 @@ window.check = {
   pixels: (skin, fur, eye) => sheet(1, 512, 432, [{skin, fur, eye, bg: '#dde1e4'}]).getContext('2d').getImageData(0, 0, 512, 432).data,
   furs: () => sheet(5, 330, 290, [0, 12].flatMap(skin => [0.3, 1, 1.5, 2, 2.5].map(fur => ({skin, fur, bg: '#e3e8ee'})))).toDataURL(),
   eyes: () => sheet(6, 330, 290, [[1, 0], [5, -0.6]].flatMap(([skin, x]) => [null, 0xc98a2b, 0x4f9a5b, 0x3f8fe0, 0x8b5fd6, 0xd8434a].map(eye => ({skin, eye, look: [x, 0.1], bg: '#dde1e4'})))).toDataURL(),
+  /// 说明图：平时、被摸、打哈欠、睡着。
+  moods: () => sheet(4, 330, 290, [0, 1, 12, 3].flatMap((skin, i) => [{}, {pat: 1, side: [0.5, 0.5]}, {yawn: 1}, {doze: 1}].map(m => ({skin, mood: {...CALM, ...m}, bg: ['#e3e8ee', '#e9e4db', '#dde1e4', '#cfd8d3'][i]})))).toDataURL(),
   one(skin, look = [0, 0], w = 900, h = 810, wink = [false, false]) {
     clearInterval(timer); renderer.setPixelRatio(2); renderer.setSize(w, h)
     const puff = puffFor(skin); puff.camera.aspect = w / h; puff.camera.clearViewOffset()

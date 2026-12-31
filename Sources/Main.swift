@@ -5,7 +5,7 @@ import SwiftUI
 enum Main {
     @MainActor static func main() {
         let args = Array(CommandLine.arguments.dropFirst())
-        let draw: [String: @MainActor (String) throws -> Void] = ["--icon": drawIcon, "--faces": drawFaces, "--colors": drawColors, "--looks": drawLooks, "--typing": drawTyping]
+        let draw: [String: @MainActor (String) throws -> Void] = ["--icon": drawIcon, "--faces": drawFaces, "--colors": drawColors, "--looks": drawLooks, "--typing": drawTyping, "--moods": drawMoods]
         if args.count == 2, let f = draw[args[0]] {   // 打包时画图标、说明图，画完就走
             do { try f(args[1]); exit(0) } catch { print(error); exit(1) }
         }
@@ -30,6 +30,7 @@ struct BallApp: App {
             Toggle("放在桌面上", isOn: Binding(get: { pet.on }, set: { pet.on = $0 }))
             SkinPicker(pet: pet)
             TypeSwitch(pet: pet)
+            BootSwitch(pet: pet)
             Divider()
             Button("退出") { NSApp.terminate(nil) }
         }

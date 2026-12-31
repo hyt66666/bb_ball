@@ -8,6 +8,8 @@ Mac 和 Windows 桌面上的一个毛团子：比拇指大一点，在原地滚�
 
 - 眼珠跟着鼠标转，身子慢半拍跟着扭。
 - 点鼠标左键它眨左眼，点右键眨右眼，点在哪个窗口上都算。
+- 鼠标在它身上来回蹭就是摸它：眯起眼往手那边拱，冒小爱心，兔子还会抖耳朵。
+- 五分钟没人动鼠标键盘，它打个哈欠就睡了，头顶飘 `z`；一动就醒。只问系统「多久没人动了」，不看动了什么。
 - 按住能拖走，位置会记住。
 - 右键它，或者点菜单栏（Windows 是托盘）上的图标，能换样子：十二种颜色的毛球（见下图），还有一只长毛兔。
 - 毛球还能右键调「毛的长度…」和「眼睛的颜色」，一边拖一边变，从短绒到长毛都行；不喜欢就点「恢复原样」「原来的颜色」。兔子不能调。
@@ -20,6 +22,8 @@ Mac 和 Windows 桌面上的一个毛团子：比拇指大一点，在原地滚�
 ![十二种颜色的毛球，从左到右、从上到下：雾蓝、奶白、樱粉、银灰、石墨、香槟金、焦糖、鼠尾草、祖母绿、烟紫、酒红、午夜蓝](docs/colors.png)
 
 ![上面一排：毛从短到长；下面一排：几种眼睛颜色](docs/looks.png)
+
+![奶白毛球和长毛兔：平时、被摸、打哈欠、睡着](docs/moods.png)
 
 ![打字的时候：小键盘摆出来，爪子跟着敲，字从头顶蹦出来](docs/typing.png)
 
@@ -35,7 +39,7 @@ Mac 和 Windows 桌面上的一个毛团子：比拇指大一点，在原地滚�
 
 到[下载页](https://github.com/hyt66666/bb_ball/releases/tag/windows)下 `BB-Ball-Windows.exe`，双击就装好并打开，不用管理员权限；以后从桌面图标或开始菜单打开。要更新就下新的再双击一次，设置都留着；不想要了在「设置 → 应用」里卸载。要 64 位的 Windows 10 或 11。
 
-没有买签名证书，第一次打开会被 SmartScreen 拦一下，点「更多信息 → 仍要运行」。想开机就在：按 Win + R，输入 `shell:startup`，把桌面上的图标复制进去。
+没有买签名证书，第一次打开会被 SmartScreen 拦一下，点「更多信息 → 仍要运行」。想开机就在：右键它，勾上「开机自己启动」。
 
 ## Mac 上安装
 
@@ -54,7 +58,7 @@ swift local-sign.swift
 
 它只在这台电脑的登录钥匙串里，只能拿来签代码，之后 `build.sh` 会自动用它。没建也能装，只是每次重装系统都当它是新应用，得在「输入监控」里删掉旧的 BB Ball 再给一次。换一台 Mac，在那台上照样来一遍就行：证书各建各的，权限也要在那台上给一次。
 
-想开机就在：系统设置 → 通用 → 登录项，把它加进去。
+想开机就在：右键它，勾上「开机自己启动」。
 
 ## 代码
 
@@ -68,7 +72,7 @@ Mac 版是 Swift 写的：
 
 Windows 版在 `windows/`，用 Electron 和 Three.js 写，毛的长法、颜色、光和 Mac 版是同一套算法，改了一边另一边要跟着改：
 
-- `puff.js`：长什么样，对应 `Fuzz.swift`；`rabbit.js` 是长毛兔，对应 `Rabbit.swift`；`pack.js` 管毛的数据怎么交给显卡；`desk.js` 是小键盘和爪子，对应 `Desk.swift`；`keys.js` 听键盘，对应 `Keys.swift`；`palette.html`、`palette.js` 是调色盘，`comb.html`、`comb.js` 调毛长，对应 `Palette.swift`。
+- `puff.js`：长什么样，对应 `Fuzz.swift`；`rabbit.js` 是长毛兔，对应 `Rabbit.swift`；`pack.js` 管毛的数据怎么交给显卡；`feel.js` 管被摸和睡觉，对应 `Feel.swift`；`desk.js` 是小键盘和爪子，对应 `Desk.swift`；`keys.js` 听键盘，对应 `Keys.swift`；`palette.html`、`palette.js` 是调色盘，`comb.html`、`comb.js` 调毛长，对应 `Palette.swift`。
 - `main.js`：窗口、拖动、鼠标和托盘，对应 `Pet.swift`。
 - `installer.nsh`：安装包装之前先把开着的关掉；`setup.mjs`：在 Windows 上走一遍安装、重装、卸载。
 - `smoke.mjs`：走查，把程序跑起来真的动鼠标、按键盘试一遍。
