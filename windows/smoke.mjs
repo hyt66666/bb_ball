@@ -117,7 +117,13 @@ try {
   if (win) {
     const koffi = (await import('koffi')).default, u = koffi.load('user32.dll'), key = u.func('void __stdcall keybd_event(uint8, uint8, uint, uintptr_t)')
     press = async (v, shift) => { if (shift) key(16, 0, 0, 0); key(v, 0, 0, 0); await sleep(60); key(v, 0, 2, 0); if (shift) key(16, 0, 2, 0); await sleep(120) }
-    heard = async f => { await app.run('window.heard = []; window.listening ??= (pet.key(k => window.heard.push(k)), true); 1'); await f(); await sleep(400); const all = await app.run('window.heard'); keysHeard = all.map(k => k.key); return all.map(k => k.text) }
+    // 打包机上一帧要画很久，最后一个字可能晚到：等够 n 个再看，最多 8 秒；够了还再等一会儿，多弹、不该弹的也逃不掉。晚了多少写出来，真漏了照样不过。
+    heard = async (f, n = 0) => {
+      await app.run('window.heard = []; window.listening ??= (pet.key(k => window.heard.push(k)), true); 1'); await f()
+      const from = Date.now(); await until(async () => await app.run('window.heard.length') >= n, 8000); const late = Date.now() - from; await sleep(1000)
+      const all = await app.run('window.heard'); if (late > 400) console.log(`::warning title=走查::按完等了 ${late} 毫秒，要 ${n} 个，到了 ${all.length} 个`)
+      keysHeard = all.map(k => k.key); return all.map(k => k.text)
+    }
     const off = await heard(async () => { await press(0x48); await press(0x49) }); check('没开「跟着打字」，按键它不听', off.length === 0, JSON.stringify(off))
   }
   png('faces.png', await app.run('check.faces()')); png('colors.png', await app.run('check.colors()'))
@@ -129,9 +135,9 @@ try {
   child = start(); app = await connect(); await until(async () => (await now()).frames > 5, 30000); await sleep(800)
   const y = await box(); check('跟着打字，窗口多留一圈', y.w === 140 && y.h === 174 && near(y.x, 188) && near(y.y, 160), JSON.stringify(y))
   if (win) {
-    const got = await heard(async () => { await press(0x48); await press(0x49, true); await press(0x20) }); check('按什么弹什么', got.join(' ') === 'h I ␣', JSON.stringify(got))
+    const got = await heard(async () => { await press(0x48); await press(0x49, true); await press(0x20) }, 3); check('按什么弹什么', got.join(' ') === 'h I ␣', JSON.stringify(got))
     // 键盘最边上的几个：位置认对了，中间的也错不了
-    await heard(async () => { for (const v of [0xc0, 0x31, 0xbb, 0x51, 0xdc, 0x41, 0xde, 0x5a, 0xbf, 0x08, 0x0d]) await press(v); await press(0x32, true) })
+    await heard(async () => { for (const v of [0xc0, 0x31, 0xbb, 0x51, 0xdc, 0x41, 0xde, 0x5a, 0xbf, 0x08, 0x0d]) await press(v); await press(0x32, true) }, 12)
     check('按哪个键就是哪个位置', keysHeard.join(' ') === "` 1 = q \\ a ' z / back enter 2", JSON.stringify(keysHeard))
     for (const v of [0x54, 0x41, 0x50]) await press(v)
     execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=New-Object Drawing.Bitmap 500,500; [Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size); $b.Save('${path.join(out, 'typing.png')}')`])
@@ -140,7 +146,7 @@ try {
     const form = spawn('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $f=New-Object Windows.Forms.Form; $f.FormBorderStyle='None'; $f.TopMost=$true; $f.StartPosition='Manual'; $f.Location='500,400'; $f.Size='300,120'; $a=New-Object Windows.Forms.TextBox; $a.UseSystemPasswordChar=$true; $a.Location='20,20'; $a.Width=200; $b=New-Object Windows.Forms.TextBox; $b.Location='20,70'; $b.Width=200; $f.Controls.AddRange(@($a,$b)); [Windows.Forms.Application]::Run($f)`], {stdio: 'ignore'})
     await sleep(6000)
     const into = async dy => { put(600, 400 + dy); await sleep(150); mouse(2, 0, 0, 0, 0); await sleep(50); mouse(4, 0, 0, 0, 0); await sleep(400) }
-    await into(80); const plain = await heard(() => press(0x48)); await into(30); const hidden = await heard(() => press(0x48)); form.kill()
+    await into(80); const plain = await heard(() => press(0x48), 1); await into(30); const hidden = await heard(() => press(0x48)); form.kill()
     check('普通的框里打字会弹', plain.join('') === 'h', JSON.stringify(plain)); check('密码框里打字不弹', hidden.length === 0, JSON.stringify(hidden))
   }
   for (const k of ['h', 'i']) await app.run(`check.type({key: '${k}', text: '${k}'})`)
@@ -216,7 +222,7 @@ try {
   child = start(); app = await connect(); await until(async () => (await now()).frames > 2, 30000); await sleep(500)
   const first = await now(), room = await box(); check('第一次打开，「跟着打字」就开着', first.type === true && room.w === 140 && room.h === 174, JSON.stringify([first.type, room]))
   check('第一次打开，字是白色小号，画质是高', first.color === 0xffffff && first.size === 0 && first.quality === 2, JSON.stringify([first.color, first.size]))
-  if (win) { const got = await heard(() => press(0x48)); check('第一次打开，按键就会弹', got.join('') === 'h', JSON.stringify(got)) }
+  if (win) { const got = await heard(() => press(0x48), 1); check('第一次打开，按键就会弹', got.join('') === 'h', JSON.stringify(got)) }
   await quit()
   await until(() => child.exitCode !== null, 15000)
 
