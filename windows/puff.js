@@ -199,7 +199,7 @@ export class Puff {
   /// 最后那个是心情，见 feel.js。
   set(t, look, wink, still = false, {pat, side, yawn, doze, start} = CALM) {
     if (still) { side = [0, 0]; start = 0 }
-    look = look.map(x => x * (1 - doze))
+    look = look.map(x => x * (1 - doze) * (1 - pat))   // 睡着、被摸的时候不跟鼠标
     // 闲着：喘气、左右滚、隔几秒眨一下。睡着了喘得又慢又深，不滚了，塌下去一点；被摸就往手那边拱，舒服得直晃
     const s = still ? 1 : t, squash = 1 + Math.sin(s * 2.0) * 0.018 * (1 - doze) + (Math.sin(s * 1.05) * 0.028 - 0.035) * doze + yawn * 0.045 + start * 0.06 - pat * 0.02
     const yaw = Math.sin(s * 0.45) * 0.08 * (1 - doze), pitch = Math.sin(s * 0.61) * 0.03 - yawn * 0.13 + doze * 0.07 - side[1] * 0.12, roll = Math.sin(s * 0.8) * 0.13 * (1 - doze) - side[0] * 0.15 + (still ? 0 : Math.sin(t * 7.5) * 0.030 * pat), shut = s % 4.1 < 0.13
@@ -368,7 +368,7 @@ window.check = {
   /// 摆成被摸、没人理的样子，走查用；{} 是不摆了。
   pose(x) { posed = x; now = {...now, pat: false, side: [0, 0], nap: false, ...x} },
   type,
-  now: () => ({...now, frames, rate, feel: {pat: feel.pat, doze: feel.doze, yawn: feel.yawn}, hearts: document.querySelectorAll('.love').length, zs: zs.length, triangles: renderer.info.render.triangles, gpu: renderer.getContext().getParameter(renderer.getContext().VERSION)}),
+  now: () => ({...now, frames, rate, turn: made[!!skins[now.skin].rabbit]?.turn, feel: {pat: feel.pat, doze: feel.doze, yawn: feel.yawn}, hearts: document.querySelectorAll('.love').length, zs: zs.length, triangles: renderer.info.render.triangles, gpu: renderer.getContext().getParameter(renderer.getContext().VERSION)}),
   faces() {
     const all = [[[0, 0], [false, false]], [[-0.9, 0.1], [false, false]], [[0.65, 0.65], [false, false]], [[0, 0], [true, false]], [[0, 0], [false, true]]]
     return sheet(5, 320, 270, ['#e3e8ee', '#e9e4db', '#2a2c34', '#cfd8d3'].flatMap((bg, skin) => all.map(([look, wink]) => ({skin, look, wink, bg})))).toDataURL()

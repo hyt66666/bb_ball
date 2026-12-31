@@ -356,7 +356,7 @@ final class Puff: Doll, @unchecked Sendable {
     func groom(_ fur: Double, _ eye: Int?) { hair.setValue(Float(fur), forKey: "len"); stain(iris, eye) }
 
     func set(_ t: Double, look: SIMD2<Double>, wink: [Bool], still: Bool, mood m: Mood) {
-        let s = still ? 1 : t, side = still ? .zero : m.side, start = still ? 0 : m.start, look = look * (1 - m.doze)
+        let s = still ? 1 : t, side = still ? .zero : m.side, start = still ? 0 : m.start, look = look * ((1 - m.doze) * (1 - m.pat))   // 睡着、被摸的时候不跟鼠标
         var p = Pose.at(s)
         // 睡着了喘得又慢又深，不滚了，塌下去一点；被摸就往手那边拱，舒服得直晃
         p.squash = 1 + (p.squash - 1) * (1 - m.doze) + (sin(s * 1.05) * 0.028 - 0.035) * m.doze + m.yawn * 0.045 + start * 0.06 - m.pat * 0.02

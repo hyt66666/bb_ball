@@ -69,7 +69,7 @@ function tick() {
   // 在身上来回蹭就是摸它。兔子只有头的地方算手在哪边
   const pat = !!rub?.move(x / b.r, y / b.r, !!grab || down[0] || down[1], t / 1000), k = v => Math.round(Math.min(1, Math.max(-1, v)) * 20) / 20
   if (saved.type && keys) for (const k of keys.poll()) win.webContents.send('key', k)
-  tell({look: [x / (far + 150), y / (far + 150)], wink: winked.map(w => t - w < 240), pat, side: pat ? saved.skin === 3 ? [k(x / b.r * 1.6 + 0.55), k(y / b.r)] : [k(x / b.r), k(y / b.r)] : [0, 0], nap: powerMonitor.getSystemIdleTime() >= NAP})
+  tell({look: [x / (far + 150), y / (far + 150)], wink: winked.map(w => t - w < 240), pat, side: pat ? [k(saved.skin === 3 ? rub.hand[0] * 1.6 + 0.55 : rub.hand[0]), k(rub.hand[1])] : [0, 0], nap: powerMonitor.getSystemIdleTime() >= NAP})
 }
 
 function tell(s) {

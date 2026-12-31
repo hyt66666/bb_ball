@@ -112,8 +112,9 @@ final class Pet: NSObject, ObservableObject {
 
     /// 在身上来回蹭就是摸它；好一会儿没人动鼠标键盘，它就睡。p 是鼠标离身子中间几个半径。
     private func care(_ p: SIMD2<Double>) {
-        let t = Date().timeIntervalSinceReferenceDate, nap = Care.idle >= Care.wait, head = Skin.at(skin).rabbit ? SIMD2(p.x * 1.6 + 0.55, p.y) : p   // 兔子按离头多远算手在哪边
+        let t = Date().timeIntervalSinceReferenceDate, nap = Care.idle >= Care.wait
         rub.move(p, held: grab != nil || NSEvent.pressedMouseButtons != 0, t)
+        let head = Skin.at(skin).rabbit ? SIMD2(rub.hand.x * 1.6 + 0.55, rub.hand.y) : rub.hand   // 兔子按离头多远算手在哪边
         Care.at.withLock { [on = rub.on] in $0 = .init(pat: on, side: on ? simd_clamp(head, SIMD2(-1, -1), SIMD2(1, 1)) : .zero, nap: nap) }
         if nap != (asleep != nil) { asleep = nap ? t : nil }
         let sound = asleep.map { t - $0 > 6 } ?? false; if sound != deep { deep = sound }

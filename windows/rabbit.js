@@ -377,7 +377,7 @@ export class Rabbit {
 
   set(t, look, wink, still = false, {pat, side, yawn, doze, start} = CALM) {
     if (still) { side = [0, 0]; start = 0 }
-    look = look.map(x => x * (1 - doze))
+    look = look.map(x => x * (1 - doze) * (1 - pat))   // 睡着、被摸的时候不跟鼠标
     const s = still ? 1 : t, breath = Math.sin(s * 1.7) * (1 - doze) + Math.sin(s * 1.05) * 2.4 * doze, roll = Math.sin(s * 0.55) * 0.035 * (1 - doze) - side[0] * 0.13, blink = s % 5.3 < 0.16
     const dt = clamp(t - this.was.t, 1 / 120, 0.2)
     for (const k of [0, 1]) { this.eyes[k] += (look[k] - this.eyes[k]) * Math.min(1, dt * 14); this.turn[k] += (look[k] - this.turn[k]) * Math.min(1, dt * 4) }

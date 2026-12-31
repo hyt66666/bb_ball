@@ -5,7 +5,7 @@ import os
 import simd
 import SwiftUI
 
-/// 各有几分。平时都是 0，样子和没这些功能时一样。side 是手在身上哪边（右、上是正，边上是 1）；start 是醒的时候那一激灵。
+/// 各有几分。平时都是 0，样子和没这些功能时一样。side 是开始摸的时候手大概在身上哪边（右、上是正，边上是 1）；start 是醒的时候那一激灵。
 struct Mood {
     var pat = 0.0, side = SIMD2<Double>.zero, yawn = 0.0, doze = 0.0, start = 0.0
 }
@@ -42,13 +42,19 @@ struct Feel {
 /// 鼠标是不是在它身上来回蹭：蹭过的路攒起来，停下来慢慢散掉。直直穿过去最多攒到 2，不算摸。
 struct Rub {
     private var sum = 0.0, last: SIMD2<Double>?, was = 0.0
+    private var mid = SIMD2<Double>.zero
     private(set) var on = false
+    /// 大概在摸哪边，开始摸的时候定下来；手来回动，它不跟着晃。
+    private(set) var hand = SIMD2<Double>.zero
     /// p 是离身子中间几个半径；held 是正按着鼠标键，那是在点它、拖它。
     mutating func move(_ p: SIMD2<Double>, held: Bool, _ t: Double) {
         let inside = simd_length(p) < 1 && !held
         sum = min(4, sum * exp(-(t - was) / 1.2) + (inside && last != nil ? simd_length(p - last!) : 0)); was = t
+        if inside { mid = last == nil ? p : mid + (p - mid) * 0.12 }
         last = inside ? p : nil
-        on = !held && sum > (on ? 1 : 2.3)
+        let now = !held && sum > (on ? 1 : 2.3)
+        if now, !on { hand = mid }
+        on = now
     }
 }
 

@@ -398,7 +398,7 @@ final class Rabbit: Doll, @unchecked Sendable {
     func wear(_ i: Int) {}
 
     func set(_ t: Double, look: SIMD2<Double>, wink: [Bool], still: Bool, mood m: Mood) {
-        let side = still ? .zero : m.side, start = still ? 0 : m.start, look = look * (1 - m.doze)
+        let side = still ? .zero : m.side, start = still ? 0 : m.start, look = look * ((1 - m.doze) * (1 - m.pat))   // 睡着、被摸的时候不跟鼠标
         let s = still ? 1 : t, breath = sin(s * 1.7) * (1 - m.doze) + sin(s * 1.05) * 2.4 * m.doze, roll = sin(s * 0.55) * 0.035 * (1 - m.doze) - side.x * 0.13, blink = s.truncatingRemainder(dividingBy: 5.3) < 0.16
         let dt = min(max(t - was.t, 1 / 120), 0.2)
         eyes += (look - eyes) * min(1, dt * 14); turn += (look - turn) * min(1, dt * 4)

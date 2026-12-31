@@ -72,6 +72,8 @@ try {
     await sleep(300); check('从身上路过，不算摸', !(await now()).pat)
     let loved = false; for (let i = 0; i < 160 && !loved; i++) { go(cx + Math.sin(i * 0.8) * 30, cy - 12); await sleep(35); if (i % 5 === 4) { const s = await now(); loved = s.pat && s.feel.pat > 0.6 && s.hearts > 0 } }
     shot('pat.png'); check('来回蹭，眯起眼、冒爱心', loved, JSON.stringify((await now()).feel))
+    const turns = [], sides = new Set(); for (let i = 0; i < 150; i++) { go(cx + Math.sin(i * 0.8) * 30, cy - 12); await sleep(35); if (i > 90 && i % 6 === 0) { const s = await now(); turns.push(s.turn[0]); sides.add(String(s.side)) } }
+    check('摸着的时候不跟鼠标', turns.every(x => Math.abs(x) < 0.03) && sides.size === 1, JSON.stringify([turns.map(x => +x.toFixed(3)), [...sides]]))
     go(100, 100); check('手拿开就停', await until(async () => { const s = await now(); return !s.pat && s.feel.pat === 0 && s.hearts === 0 }, 9000), JSON.stringify((await now()).feel))
     go(cx, cy); await sleep(400)
 
